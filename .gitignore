@@ -1,0 +1,24 @@
+# 密钥与本地状态
+.env
+*.pem
+*.key
+auth.json
+*auth*.json
+credentials.json
+
+# macOS
+.DS_Store
+
+# 日志
+*.log
+pi-rpc.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 本地临时
+/tmp/
+*.tmp
