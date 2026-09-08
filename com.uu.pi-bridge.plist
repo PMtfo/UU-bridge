@@ -4,37 +4,51 @@
 <dict>
     <key>Label</key>
     <string>com.uu.pi-bridge</string>
-
     <key>ProgramArguments</key>
     <array>
         <string>/Library/Frameworks/Python.framework/Versions/3.13/bin/python3</string>
         <string>/Users/a1/pi-bridge.py</string>
     </array>
-
     <key>WorkingDirectory</key>
     <string>/Users/a1</string>
-
     <key>EnvironmentVariables</key>
     <dict>
+        <key>HOME</key>
+        <string>/Users/a1</string>
         <key>PI_BRIDGE_HOST</key>
         <string>127.0.0.1</string>
         <key>PI_BRIDGE_PORT</key>
         <string>7007</string>
+        <key>PI_BRIDGE_MAX_CONNECTIONS</key>
+        <string>2</string>
+        <key>PI_BRIDGE_EMPTY_TIMEOUT</key>
+        <string>15</string>
+        <key>PI_BRIDGE_DRAIN_TIMEOUT</key>
+        <string>10</string>
+        <key>PI_BRIDGE_WRITE_TIMEOUT</key>
+        <string>10</string>
+        <key>PI_BRIDGE_TERMINATE_TIMEOUT</key>
+        <string>3</string>
+        <key>PI_BRIDGE_PI_STDERR</key>
+        <string>/tmp/pi-bridge-pi.stderr.log</string>
         <key>PI_BIN</key>
         <string>/Users/a1/.pi/npm/bin/pi</string>
+        <key>NODE_BIN</key>
+        <string>/opt/homebrew/bin/node</string>
         <key>PATH</key>
-        <string>/Users/a1/.pi/npm/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <string>/Users/a1/.pi/npm/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
     </dict>
-
     <key>RunAtLoad</key>
     <true/>
-
     <key>KeepAlive</key>
     <true/>
-
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
     <key>StandardOutPath</key>
     <string>/tmp/pi-bridge.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/pi-bridge.log</string>
+    <string>/tmp/pi-bridge.err.log</string>
 </dict>
 </plist>

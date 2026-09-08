@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.uu.pi-bridge</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@@PYTHON_BIN@@</string>
+        <string>@@HOME_DIR@@/pi-bridge.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>@@HOME_DIR@@</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>@@HOME_DIR@@</string>
+        <key>PI_BRIDGE_HOST</key>
+        <string>127.0.0.1</string>
+        <key>PI_BRIDGE_PORT</key>
+        <string>7007</string>
+        <key>PI_BRIDGE_MAX_CONNECTIONS</key>
+        <string>2</string>
+        <key>PI_BRIDGE_EMPTY_TIMEOUT</key>
+        <string>15</string>
+        <key>PI_BRIDGE_DRAIN_TIMEOUT</key>
+        <string>10</string>
+        <key>PI_BRIDGE_WRITE_TIMEOUT</key>
+        <string>10</string>
+        <key>PI_BRIDGE_TERMINATE_TIMEOUT</key>
+        <string>3</string>
+        <key>PI_BRIDGE_PI_STDERR</key>
+        <string>/tmp/pi-bridge-pi.stderr.log</string>
+        <key>PI_BIN</key>
+        <string>@@PI_BIN@@</string>
+        <key>NODE_BIN</key>
+        <string>@@NODE_BIN@@</string>
+        <key>PATH</key>
+        <string>@@PATH_VALUE@@</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+    <key>StandardOutPath</key>
+    <string>/tmp/pi-bridge.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/pi-bridge.err.log</string>
+</dict>
+</plist>

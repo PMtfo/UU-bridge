@@ -1,150 +1,228 @@
-# UU-bridge — 用网易 UU 远程把远端 Mac 的 pi agent 变成主控端的本地 CLI
+# UU-bridge：同步可靠版
 
-> 京君（Sun Jingjun）个人远程 Agent 桥接方案 · 私有仓库
-> 2026-09-07 升级：新增「TCP 桥 + UU 端口映射」纯 CLI 主方案，告别 computer-use / GUI relay
+这个目录提供一条纯 CLI 的同步调用链：Mac A 上的 `uu-task.py` 通过网易 UU
+端口映射，把任务交给 Mac B（a1 用户）的 `pi-bridge.py`，bridge 再为每条
+连接启动一个 `pi --mode rpc --no-session`，最后把 JSONL 事件原样传回。
 
-## 这是什么
-
-主控端 Mac A（Hermes / 你的脚本）通过 **网易 UU 远程**，把被控端 Mac B 上常驻的
-**pi coding agent** 当成一个**本地端口上的服务**来调用——`uu-task.py "任务"` 一条命令
-发过去、读回结果。全程 CLI，零 GUI 操作。
-
-```
-┌──────────────────────────────┐        ┌──────────────────────────────┐
-│ Mac A (主控)                  │        │ Mac B (被控)                  │
-│                              │        │                              │
-│  uu-task.py "查天气"          │        │  pi-bridge.py (launchd 常驻)  │
-│     ↓  JSONL over TCP        │        │   监听 127.0.0.1:7007        │
-│  127.0.0.1:7007              │        │     ↓ 每连接 spawn           │
-│     ↑                        │        │    pi --mode rpc --no-session│
-│  读回 agent_end 结果          │        │     (stdin/stdout ↔ TCP)     │
-└──────────┬───────────────────┘        └───────────┬──────────────────┘
-           │            UU 端口映射（一次性 GUI 配置）  │
-           └──────────── 网易 UU 中继（TCP 隧道）───────┘
+```text
+Mac A: uu-task.py
+  │ JSONL/TCP
+  ▼
+UU 本地映射 127.0.0.1:7007
+  │
+  ▼
+Mac B: 127.0.0.1:7007 → pi-bridge → pi RPC stdin/stdout
 ```
 
-**核心洞察（2026-09-07）**：pi 的 RPC 是 stdin/stdout 协议（JSONL），**不监听 TCP**。
-所以不能直接端口映射 pi 本身。解法是远端跑一个轻量 `pi-bridge.py`，把 TCP 连接桥接到
-`pi --mode rpc` 的 stdio，再用 UU 的「端口映射」把桥端口映射到本地。之后主控端就是纯 CLI。
+bridge 只绑定 Mac B 的 loopback；它不对公网开放端口。UU 是传输层，不是
+pi RPC 服务本身。Mac B 默认需要 a1 已登录，当前版本不承诺无人登录时可用。
 
-## 两种模式对比
-
-| 维度 | 模式 A：TCP 桥 + 端口映射（**推荐**） | 模式 B：term + tmux relay（旧） |
-|---|---|---|
-| 日常操作 | `uu-task.py "任务"` 一条命令 | 手动在 UU GUI 弹窗贴 tmux 命令 / computer-use 驱动 |
-| 需要 computer-use | ❌ 仅一次性配置端口映射时 | ✅ 每次任务都要 |
-| 结果回传 | 脚本直接读 agent_end | 手动 capture-pane + OCR |
-| 多任务并发 | 每连接独立 spawn pi | 单 pane 串行 |
-| 可脚本化 | ✅ 完全 | ❌ 依赖 GUI 状态 |
-
-## 为什么用 UU 远程而不是 SSH
-
-| 对比项 | UU 远程 | 直接 SSH |
-|---|---|---|
-| 被控端公网 IP / 入站 | ❌ 不需要（网易中转 + 端口映射） | ✅ 需要 |
-| 穿越 NAT / 异地 | ✅ 弱网优化 | 看网络 |
-| CLI 自动化 | ✅ uuyc-cli + 端口映射（均 JSON/纯 TCP） | ssh + tmux |
-| 多端 | Win/Mac/Android/iOS/TV | 依赖客户端 |
-
-**可靠性底座（已验证）**：pi-bridge 由 launchd 保活，独立于 UU 通道。UU 断连/重连不影响远端 agent。
-
-## 快速开始（模式 A：纯 CLI）
-
-### 一次性部署
-
-**1. 远端 Mac B 部署 pi-bridge（常驻）**
+## 日常使用
 
 ```bash
-# 把 pi-bridge.py 传到 Mac B（如 /Users/a1/pi-bridge.py）
-# 语法检查 + 启动
+cd ~/Desktop/Hermes/scripts/uu-pi-remote
+
+# 只检查映射、bridge 和 pi 是否能完成 get_state；不调用模型
+python3 uu-task.py --check
+
+# 同步执行一个任务；stdout 只有最终 assistant 回复
+python3 uu-task.py "只读检查目标目录并汇报结果"
+
+# 给 Hermes/Codex 编排使用机器可读结果
+python3 uu-task.py --json "只回复 UU_BRIDGE_SMOKE_OK"
+```
+
+可覆盖的环境变量：
+
+| 变量 | 默认值 | 作用 |
+|---|---:|---|
+| `UU_HOST` | `127.0.0.1` | Mac A 本地映射地址 |
+| `UU_PORT` | `7007` | Mac A 本地映射端口 |
+| `UU_TIMEOUT` | `180` | 从调用开始计算的任务总时限，使用 monotonic clock |
+| `UU_CONNECT_TIMEOUT` | `10` | 单次连接时限 |
+| `UU_READY_TIMEOUT` | `15` | `get_state` RPC 就绪时限 |
+
+普通任务的顺序固定为：建立连接 → 带 UUID 的 `get_state` → 同一连接发送一次
+`prompt` → 等待当前会话的 `agent_end`（兼容已确认有 assistant 文本的
+`agent_settled`）→ 输出最后一条 assistant 消息。就绪阶段失败最多重新连接
+一次；prompt 已发送以后绝不自动重发。
+
+退出码固定如下：
+
+| 退出码 | 含义 |
+|---:|---|
+| `0` | RPC/任务正常完成 |
+| `2` | 参数或本地配置错误 |
+| `3` | 连接或 RPC 就绪失败，尚未发送 prompt |
+| `4` | bridge 明确拒绝、模型错误、协议错误或需要交互 |
+| `5` | prompt 已发送后超时、断线或 EOF，执行状态未知 |
+
+`--json` 的字段包括 `request_id`、`mode`、`status`、`phase`、`elapsed_s`、
+`result`、`error` 和 `terminal_event`。退出码 5 意味着不能安全判断远端是否
+已经产生副作用；调用方不得看到 5 就自动再次发送同一任务。
+
+## 一次部署
+
+### 快速路径（2026-09-09）
+
+日常直接运行 `python3 uu-task.py "任务"`，它已有同会话 `get_state`，不需要每次先跑
+`--check`、重启服务、重传部署包或重做三次 smoke。连接异常时才单独使用 `--check`。
+
+```bash
+# 本地准备：语法 + 全套离线测试 + 打包 + 包内逐字节校验，一条命令
+python3 uu-flow.py prepare
+# 快速运行验收：一次新任务（已包含同会话 get_state），默认总预算 30 秒
+python3 uu-flow.py accept
+# 发布的模型验收：三个独立任务，默认合计 90 秒，首个失败就停止
+python3 uu-flow.py accept --full
+```
+
+`prepare` 默认预算 60 秒，只测试一次源码快照，然后打包同一份字节。源码、测试、
+打包器、Python 或运行平台/PATH 改变会使缓存失效；命中缓存前还会重新校验包 SHA-256。
+可用 `prepare --force` 强制重测。README/skill 文案变化不要求重复代码测试。
+缓存只证明本地测试，不复用远端健康状态。`--budget 秒数` 可覆盖总预算；超时收尾最多
+另留约 1 秒终止本地子进程。返回 5 仍表示远端执行状态未知，绝不自动重发。
+
+报告保存到 `dist/receipts/`，含每步耗时、退出码、request ID、精确标记匹配和终止事件；
+验收严格要求 `agent_end`。不保存任务过程或模型完整输出。新包名含源码指纹及唯一后缀，
+不覆盖旧包；只传 `prepare` 成功报告的 `package`，按 `package_sha256` 在 Mac B 校验后安装。
+`build-package.sh` 是底层构建器，不单独代表测试通过；新包不包含 macOS `._*` 元数据。
+
+变更范围决定后续动作：只改 Mac A 客户端/验收脚本就不部署 Mac B；只有 bridge、
+安装器、plist 或版本内容改变才走传包和切换。`accept --full` 只覆盖三次模型任务，
+不替代首次部署的重启、UU 重连和睡眠/唤醒等专项验收。
+
+本轮实测（2026-09-09，Mac A 计时）：冷准备 12.184 秒，17/17 离线测试通过；
+相同源码再次准备命中缓存，脚本内部耗时 0.008 秒；跨 UU 快速验收 7.184 秒，
+`marker_match=true`、`terminal_event=agent_end`、退出码 0。
+对应报告为 `dist/receipts/prepare-20260909-004023-76bf5181.json`、
+`prepare-20260909-004249-b90e50f6.json` 和 `accept-20260909-004202-b3f0ed8a.json`。
+这些是单次观测，不是模型响应速度保证；本轮未重部署远端、未重做重连或睡眠专项。
+第一次被校验器拒绝的含 `._*` 包已移至 `dist/rejected/`，不得传送安装；失败报告保留供排查。
+
+先在 Mac A 完成本地测试，再传部署包。GitHub 不是部署依赖，也不需要先
+commit/push。
+
+```bash
+cd ~/Desktop/Hermes/scripts/uu-pi-remote
+python3 uu-flow.py prepare
+```
+
+`build-package.sh` 生成包含以下内容的单个 tar 包：
+
+- `pi-bridge.py`：远端 bridge；
+- `install-remote.sh`：预检、暂存、切换、回滚和 launchd 安装器；
+- `com.uu.pi-bridge.plist.in`：带实际路径占位符的 LaunchAgent 模板；
+- `VERSION` 与 `manifest.sha256`：版本和字节校验。
+
+使用 UU 文件传输把 tar 包**一次**放到 Mac B，例如 `/tmp/`。不要再通过
+GUI 终端逐段粘贴源码或长 base64。远端终端只执行短命令：
+
+不要把已经映射到 7007 的业务 TCP 端口临时改成“文件接收器”来传包：UU
+可能先发空连接探测，接收器会误把探测当成上传并生成 0 字节文件；本地
+`sendall` 返回也不能证明远端收到了字节。必须使用 UU 文件传输，并在远端
+回读外层 tar 包 SHA-256 后才解压/安装。
+
+```bash
+mkdir -p /tmp/uu-pi-remote-install
+tar -xzf /tmp/uu-pi-remote-2.0.0-sync-reliable.tar.gz -C /tmp/uu-pi-remote-install
+/tmp/uu-pi-remote-install/install-remote.sh /tmp/uu-pi-remote-install
+```
+
+安装器会按以下顺序工作：
+
+1. 验证用户是 `a1`、HOME、部署包 hash、Python 编译、plist 和真实 Python/pi/Node 路径；
+2. 用临时端口启动**暂存版** bridge，直接发送 `get_state`，通过后才允许切换；
+3. 读取 7007 的监听归属，只会处理命令行明确包含 `/Users/a1/pi-bridge.py` 的旧进程；其他占用者直接中止；
+4. 备份实际解析到的 `/Users/a1/pi-bridge.py`、`~/Library/LaunchAgents/com.uu.pi-bridge.plist` 和运行时路径；
+5. 将版本保存到 `~/.local/share/uu-bridge/releases/<VERSION>/`，再原子替换 live 文件和 plist；
+6. 用 a1 的 LaunchAgent `gui/<uid>/com.uu.pi-bridge` 启动，验证 7007 监听和 live `get_state`；
+7. live 探针失败时恢复备份并重新 bootstrap，安装器返回失败，不把切换失败伪装成成功。
+
+当前 LaunchAgent 模板不声明 `ProcessType=Background`，该配置随最终修订一起通过了现场验收。但此前同时改变了多项因素，尚无单变量对照证明它就是启动或 stdout 异常的根因。不要只用交互式 shell 成功来替代 LaunchAgent 验收。
+
+安装器输出的 `backup=...` 是本次回滚依据，必须保留。它不承诺 sleep、UU
+客户端退出、映射面板关闭后的永久在线；这些是验收条件，不是静态配置可以
+推断的结论。
+
+GUI 连续两次没有可验证进展，或文件传输超过五分钟仍未完成，就停止 GUI
+重试，改为人工完成“传包 → 解压 → 执行安装器”三条命令；恢复前不要执行
+替换命令。
+
+## bridge 的可靠性约束
+
+- 默认最多两个活动连接，超限立即返回 `code=busy`，不排队；
+- 每连接记录随机连接 ID、pi PID、退出码、输入/输出字节数和关闭原因，不记录任务正文；
+- pi 的 stderr 由独立线程排空到 `/tmp/pi-bridge-pi.stderr.log`，文件上限默认 1 MiB，启动时滚动一次；
+- 客户端半关闭写端后，bridge 关闭 pi stdin，但继续按 stdout EOF 排空；排空宽限默认 10 秒；
+- pi 使用独立进程组。关闭时先 SIGTERM，等待 3 秒，再 SIGKILL，并再次 `wait()` 回收；
+- 无首条 JSONL 请求的连接 15 秒回收；向失联客户端写回的阻塞有 10 秒上限；
+- 服务收到 SIGTERM/SIGINT 时关闭活动连接并回收连接线程和 pi 子进程；
+- bridge 不替任务撤销已经发生的文件修改、网络请求或其他外部副作用。
+
+bridge 日志：
+
+```text
+/tmp/pi-bridge.log              # 监听、连接、spawn、关闭原因和计数
+/tmp/pi-bridge.err.log          # bridge 自身 stderr
+/tmp/pi-bridge-pi.stderr.log    # pi stderr，有大小上限
+```
+
+## 验收顺序
+
+### Mac A 本地
+
+```bash
+python3 uu-flow.py prepare
+```
+
+测试覆盖假 pi 的同连接双请求、分包/中文、半关闭、busy、spawn 失败、就绪
+阶段单次重连、prompt 后超时退出码 5、agent_end 在服务端保持连接时立即返回、
+prompt 后损坏 JSON、需要交互和“不发送第二次 prompt”。
+
+### Mac B 本机
+
+```bash
 python3 -m py_compile /Users/a1/pi-bridge.py
-nohup python3 /Users/a1/pi-bridge.py > /tmp/pi-bridge.log 2>&1 &
-# 验证监听
-lsof -iTCP:7007 -sTCP:LISTEN -n -P   # 期望 127.0.0.1:7007 (LISTEN)
-
-# 或装 launchd（com.uu.pi-bridge.plist，改 PI_BIN 路径后）
-cp com.uu.pi-bridge.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.uu.pi-bridge.plist
+launchctl print gui/$(id -u)/com.uu.pi-bridge
+lsof -nP -iTCP:7007 -sTCP:LISTEN
 ```
 
-**2. 主控端配置 UU 端口映射（唯一一次 GUI 操作）**
+随后在 Mac B 本机先跑安装器的 staged probe；不要把端口监听当作 RPC 成功，
+必须看到 `GET_STATE_OK`。
 
-- UU 主界面 → 目标设备卡片 →「更多」→「端口映射」→「+ 添加」
-- 名称 `pi-bridge`，本地端口 `7007`，目标地址 `127.0.0.1`，目标端口 `7007`
-- 点「保存后立即启用」
-
-> ⚠️ 实测坑：UU 端口映射面板的「保存后立即启用」按钮对 AX 树不可见、对合成鼠标点击不响应。
-> **这一步请手动点一下**（一次性，不值得为它写 computer-use）。详见 docs 踩坑。
-
-**3. 验证本地端口已映射**
+### 跨 UU
 
 ```bash
-nc -z 127.0.0.1 7007 && echo OPEN   # 期望 OPEN
+python3 uu-flow.py accept --full
 ```
 
-### 日常使用（纯 CLI，零 GUI）
+三个无副作用任务都应退出 0，返回预期标记；客户端在最终事件后约 1 秒内
+结束。重启 bridge、受控重连 UU 后再次执行 `--check`。关闭映射、保留连接、
+睡眠唤醒分别记录实际行为，不把一次配置成功推断为永久在线。
 
-```bash
-# 查天气
-python3 uu-task.py "查一下今天北京天气，用中文回答"
+## 故障定位
 
-# 任意任务
-python3 uu-task.py "只读 ls 一下 ~/Desktop 前 5 个文件"
-UU_PORT=17007 python3 uu-task.py "..."   # 指定端口
-UU_TIMEOUT=300 python3 uu-task.py "..."  # 指定超时
-```
+1. `--check` 退出 3：先确认 Mac A `127.0.0.1:7007` 可连接，再看 UU 映射方向和 Mac B 的 `lsof`；不要先重启模型。
+2. bridge 没有 `connection id=...`：只有 TCP 握手或 UU 数据没有转发到服务，查 UU 映射复用/方向。
+3. 有 connection 但 `spawn failed`：看 `PI_BIN`、Python、Node、HOME 和 launchd 的 PATH；错误现在会回到客户端，不再静默吞掉。
+4. `--check` 成功、任务退出 4：问题在 pi RPC/模型/交互或协议层，查 `/tmp/pi-bridge-pi.stderr.log` 和对应连接 ID。
+5. 任务退出 5：prompt 已发送，状态未知。保留 `request_id`、时间和 bridge 日志，先人工判断副作用，不自动重发。
+6. 7007 被其他 PID 占用：安装器会中止；只在确认属于旧 `/Users/a1/pi-bridge.py` 后才停止，不杀未知服务。
 
-## 目录结构
+## 文件角色
 
-```
-UU-bridge/
-├── README.md                ← 本文件
-├── pi-bridge.py             ← 远端 TCP→pi RPC 桥（模式 A 核心，launchd 常驻）
-├── uu-task.py               ← 主控端 CLI 客户端（模式 A 核心）
-├── com.uu.pi-bridge.plist   ← 远端 launchd 常驻配置
-├── find-uuyc-cli.sh         # 定位 uuyc-cli 真实路径
-├── connect.sh               # 一行连接（模式 B / GUI 远控）
-├── rpc-send.sh              # bash 版 RPC 客户端（模式 B / tmux relay）
-├── rpc-client.py            # Python 版 RPC 客户端（模式 B）
-├── checkpoint-6.sh          # CP6.1~6.4 验收（模式 B 链路）
-├── post-auth-check.sh       # UU 辅助功能授权后首验
-├── fix-osascript-tcc.sh     # osascript TCC 诊断（已知死路，存档）
-├── requirements.txt
-└── docs/
-    └── uu-bridge-skill.md   # Hermes skill 完整版（含全部踩坑）
-```
+| 文件 | 角色 |
+|---|---|
+| `uu-task.py` | Mac A 日常同步 CLI、`--check`、`--json`、稳定退出码 |
+| `uu-flow.py` | Mac A 准备/验收编排；复用既有客户端，不增加另一套 RPC |
+| `pi-bridge.py` | Mac B TCP ↔ pi stdio bridge |
+| `install-remote.sh` | Mac B 预检、暂存探针、备份、launchd 切换和回滚 |
+| `build-package.sh` | Mac A 构建版本化 hash 部署包 |
+| `com.uu.pi-bridge.plist.in` | launchd 模板；安装器解析实际路径 |
+| `test_uu_bridge.py` | 无 UU、无真实模型的本地验收 |
+| `test_uu_flow.py` | 缓存失效、包字节一致、预算、失败即停和不重发测试 |
+| `rpc-client.py`、`rpc-send.sh`、`checkpoint-6.sh` | **历史 tmux 维护工具**，不作为新的 TCP 日常入口 |
 
-## 验收状态
-
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| CP6.1~6.4 | 模式 B（term+tmux）通联/RPC/工具/GUI 链路 | ✅ 2026-09-06 通过 |
-| 模式 A 部署 | 远端 pi-bridge 部署 + 监听 7007 | ✅ 2026-09-07 通过 |
-| 模式 A 端口映射 | UU 端口映射配置 | ⏳ 卡在「保存后立即启用」按钮（AX 不可见 + 合成点击无效，建议手动点） |
-| 模式 A 端到端 | uu-task.py 发任务读结果 | ⏳ 待端口映射完成后验证 |
-
-## 踩坑速查（详细版在 docs/uu-bridge-skill.md）
-
-1. **pi RPC 不监听 TCP**：stdio 协议，必须 pi-bridge.py 桥接后才能端口映射
-2. **uuyc-cli Mac 语法 ≠ 官方博客**：Mac 用 `term <id>`，无 `--device-id`/`--shell`
-3. **term 不是持久进程**：真正终端在 UU GUI 内部（模式 B 才用）
-4. **UU 端口映射是 GUI 功能，uuyc-cli 无子命令**：只能 GUI 配一次
-5. **端口映射「保存后立即启用」按钮 AX 不可见 + 合成点击无效**：手动点，别写 computer-use
-6. **远端部署大文件**：用 heredoc 按行分段粘贴（`cat >> file << 'EOF'`），别用超长单行 base64（被截断）也不要在词中间切分（拆坏单词）
-7. **cua-driver type_text 标点转全角**：用 clipboard_write + Cmd+V 粘贴代替
-8. **剪贴板并发覆盖**：粘贴前 pbpaste 验证内容
-9. **端口映射关闭面板后映射是否持续**：依赖 UU 连接保持（详见官方 FAQ）
-
-## 安全说明
-
-- API key 只在 Mac B 的 `~/.pi/agent/auth.json`（chmod 600），**绝不上库**
-- pi-bridge 只监听 127.0.0.1（不对外网），端口映射也只映射到本地 127.0.0.1
-- 本仓库不含任何密钥；`.gitignore` 已排除 auth/env/log
-- 涉及他人电脑时先获得对方明确同意
-
-## 后续 TODO
-
-- [ ] 模式 A 端到端验收（端口映射保存后）
-- [ ] pi-bridge.log 日志轮转
-- [ ] 多协作者并发锁
-- [ ] CP6.5 重启验收 runbook
+本版明确不建设持久任务队列、断线续跑、自动重试、多机调度，也不以旧
+tmux session 的存活作为新的 TCP 健康证据。
