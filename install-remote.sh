@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 在 Mac B 的 a1 登录 shell 中执行：
+# 在 Mac B 的目标用户登录 shell 中执行：
 #   ./install-remote.sh /tmp/uu-pi-remote-package
 # 脚本只接受已经通过 manifest 校验的目录，不在终端粘贴源码。
 
 PACKAGE_DIR="${1:-}"
 LABEL="com.uu.pi-bridge"
-EXPECTED_USER="a1"
+# 默认锁定当前登录用户；需要额外限制目标用户时可显式传入环境变量。
+EXPECTED_USER="${UU_BRIDGE_EXPECTED_USER:-$(id -un)}"
 PORT=7007
 LIVE_BRIDGE="${HOME}/pi-bridge.py"
 PLIST_PATH="${HOME}/Library/LaunchAgents/${LABEL}.plist"
@@ -87,7 +88,12 @@ VERSION="$(tr -d '[:space:]' < "$PACKAGE_DIR/VERSION")"
 [[ -n "$VERSION" ]] || die "VERSION 为空"
 
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python3 || true)}"
-PI_BIN="${PI_BIN:-${HOME}/.pi/npm/bin/pi}"
+if [[ -z "${PI_BIN:-}" ]]; then
+    PI_BIN="$(command -v pi || true)"
+fi
+if [[ -z "$PI_BIN" && -x "${HOME}/.pi/npm/bin/pi" ]]; then
+    PI_BIN="${HOME}/.pi/npm/bin/pi"
+fi
 NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
 [[ -x "$PYTHON_BIN" ]] || die "找不到可执行 Python: ${PYTHON_BIN:-<empty>}"
 [[ -x "$PI_BIN" ]] || die "找不到可执行 pi: $PI_BIN"

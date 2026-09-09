@@ -1,7 +1,7 @@
 # UU-bridge：同步可靠版
 
 这个目录提供一条纯 CLI 的同步调用链：Mac A 上的 `uu-task.py` 通过网易 UU
-端口映射，把任务交给 Mac B（a1 用户）的 `pi-bridge.py`，bridge 再为每条
+端口映射，把任务交给 Mac B 登录用户的 `pi-bridge.py`，bridge 再为每条
 连接启动一个 `pi --mode rpc --no-session`，最后把 JSONL 事件原样传回。
 
 ```text
@@ -15,7 +15,7 @@ Mac B: 127.0.0.1:7007 → pi-bridge → pi RPC stdin/stdout
 ```
 
 bridge 只绑定 Mac B 的 loopback；它不对公网开放端口。UU 是传输层，不是
-pi RPC 服务本身。Mac B 默认需要 a1 已登录，当前版本不承诺无人登录时可用。
+pi RPC 服务本身。Mac B 默认需要目标用户已登录，当前版本不承诺无人登录时可用。
 
 ## 日常使用
 
@@ -125,18 +125,18 @@ GUI 终端逐段粘贴源码或长 base64。远端终端只执行短命令：
 
 ```bash
 mkdir -p /tmp/uu-pi-remote-install
-tar -xzf /tmp/uu-pi-remote-2.0.0-sync-reliable.tar.gz -C /tmp/uu-pi-remote-install
+tar -xzf /tmp/uu-pi-remote-2.0.1-sync-reliable.tar.gz -C /tmp/uu-pi-remote-install
 /tmp/uu-pi-remote-install/install-remote.sh /tmp/uu-pi-remote-install
 ```
 
 安装器会按以下顺序工作：
 
-1. 验证用户是 `a1`、HOME、部署包 hash、Python 编译、plist 和真实 Python/pi/Node 路径；
+1. 验证当前登录用户、HOME、部署包 hash、Python 编译、plist 和真实 Python/pi/Node 路径；
 2. 用临时端口启动**暂存版** bridge，直接发送 `get_state`，通过后才允许切换；
-3. 读取 7007 的监听归属，只会处理命令行明确包含 `/Users/a1/pi-bridge.py` 的旧进程；其他占用者直接中止；
-4. 备份实际解析到的 `/Users/a1/pi-bridge.py`、`~/Library/LaunchAgents/com.uu.pi-bridge.plist` 和运行时路径；
+3. 读取 7007 的监听归属，只会处理命令行明确包含当前用户 `HOME/pi-bridge.py` 的旧进程；其他占用者直接中止；
+4. 备份实际解析到的 `HOME/pi-bridge.py`、`~/Library/LaunchAgents/com.uu.pi-bridge.plist` 和运行时路径；
 5. 将版本保存到 `~/.local/share/uu-bridge/releases/<VERSION>/`，再原子替换 live 文件和 plist；
-6. 用 a1 的 LaunchAgent `gui/<uid>/com.uu.pi-bridge` 启动，验证 7007 监听和 live `get_state`；
+6. 用当前用户的 LaunchAgent `gui/<uid>/com.uu.pi-bridge` 启动，验证 7007 监听和 live `get_state`；
 7. live 探针失败时恢复备份并重新 bootstrap，安装器返回失败，不把切换失败伪装成成功。
 
 当前 LaunchAgent 模板不声明 `ProcessType=Background`，该配置随最终修订一起通过了现场验收。但此前同时改变了多项因素，尚无单变量对照证明它就是启动或 stdout 异常的根因。不要只用交互式 shell 成功来替代 LaunchAgent 验收。
