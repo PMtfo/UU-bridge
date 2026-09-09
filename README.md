@@ -126,6 +126,8 @@ python3 uu-flow.py prepare
 
 - `pi-bridge.py`：远端 bridge；
 - `install-remote.sh`：预检、暂存、切换、回滚和 launchd 安装器；
+- `install-client.sh`、`uu-task.py`、`uu-flow.py`：发起机客户端及本地流程工具；
+- `configs/targets.<role>.json`：`controller`、`lz-mini`、`en-air`、`zh-air` 四份目标配置；
 - `com.uu.pi-bridge.plist.in`：带实际路径占位符的 LaunchAgent 模板；
 - `VERSION` 与 `manifest.sha256`：版本和字节校验。
 
@@ -139,7 +141,7 @@ GUI 终端逐段粘贴源码或长 base64。远端终端只执行短命令：
 
 ```bash
 mkdir -p /tmp/uu-pi-remote-install
-tar -xzf /tmp/uu-pi-remote-2.0.2-sync-reliable.tar.gz -C /tmp/uu-pi-remote-install
+tar -xzf /tmp/uu-pi-remote-2.1.0-multitarget.tar.gz -C /tmp/uu-pi-remote-install
 /tmp/uu-pi-remote-install/install-remote.sh /tmp/uu-pi-remote-install
 ```
 

@@ -9,7 +9,7 @@ PACKAGE_DIR="${2:-}"
 EXPECTED_USER="${UU_BRIDGE_EXPECTED_USER:-$(id -un)}"
 STATE_ROOT="${HOME}/.local/state/uu-bridge"
 CLIENT_ROOT="${HOME}/.local/share/uu-bridge/client"
-CONFIG_PATH="${UU_TARGETS_FILE:-${HOME}/.config/uu-bridge/targets.json}"
+CONFIG_PATH="${HOME}/.config/uu-bridge/targets.json"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 
 die() {
@@ -54,8 +54,11 @@ targets = document.get("targets")
 if not isinstance(targets, dict) or role in targets:
     raise SystemExit("目标配置 targets 无效或包含 self")
 for alias, entry in targets.items():
-    if not isinstance(entry, dict) or not isinstance(entry.get("device_id"), str) \
-            or not isinstance(entry.get("host"), str) \
+    if (not isinstance(entry, dict)
+            or not isinstance(entry.get("device_id"), str)
+            or not entry["device_id"].strip()
+            or not isinstance(entry.get("host"), str)
+            or not entry["host"].strip() \
             or isinstance(entry.get("port"), bool) \
             or not isinstance(entry.get("port"), int) \
             or not 1 <= entry["port"] <= 65535:

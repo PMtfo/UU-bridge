@@ -85,7 +85,7 @@ class WorkflowTests(unittest.TestCase):
         with patch.object(flow, "command", side_effect=reject_tests) as invoke, patch.object(flow, "save") as save:
             code = flow.prepare(argparse.Namespace(force=True, budget=2), report)
         self.assertEqual(code, 1)
-        self.assertEqual(invoke.call_count, 3)
+        self.assertEqual(invoke.call_count, 4)
         save.assert_not_called()
 
 

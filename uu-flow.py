@@ -127,6 +127,7 @@ def prepare(args, report):
         report["version"] = version
         for name, argv in (
             ("shell_syntax", ["bash", "-n", "install-remote.sh"]),
+            ("client_shell_syntax", ["bash", "-n", "install-client.sh"]),
             ("builder_syntax", ["bash", "-n", "build-package.sh"]),
             ("local_tests", [sys.executable, "-W", "error::ResourceWarning", "-m", "unittest", "discover", "-v"]),
         ):
