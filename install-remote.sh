@@ -19,6 +19,7 @@ BACKUP_DIR="${STATE_ROOT}/backups/${TIMESTAMP}"
 GUI_DOMAIN="gui/$(id -u)"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/uu-bridge-install.XXXXXX")"
 SERVICE_WAS_LOADED=0
+RPC_CHECK_TIMEOUT="${UU_BRIDGE_RPC_CHECK_TIMEOUT:-30}"
 
 cleanup() {
     rm -rf "$TMP_DIR"
@@ -42,15 +43,17 @@ wait_listener() {
 }
 
 rpc_check() {
-    "$PYTHON_BIN" - "$1" <<'PY'
+    "$PYTHON_BIN" - "$1" "$RPC_CHECK_TIMEOUT" <<'PY'
 import json
 import socket
 import sys
 import uuid
 
 port = int(sys.argv[1])
+timeout = float(sys.argv[2])
 request_id = "install-check-" + uuid.uuid4().hex
-sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+sock.settimeout(timeout)
 sock.sendall((json.dumps({"id": request_id, "type": "get_state"}) + "\n").encode())
 buffer = b""
 while True:
@@ -136,7 +139,7 @@ if command -v plutil >/dev/null 2>&1; then
 fi
 chmod 600 "$STAGED_PLIST"
 
-echo "[uu-install] staged preflight: direct get_state on a temporary port"
+echo "[uu-install] staged preflight: direct get_state on a temporary port (timeout=${RPC_CHECK_TIMEOUT}s)"
 PROBE_PORT="$($PYTHON_BIN -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 PROBE_LOG="$TMP_DIR/staged-bridge.log"
 PROBE_STDERR="$TMP_DIR/staged-pi.stderr.log"

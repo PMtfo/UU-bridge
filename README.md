@@ -41,6 +41,7 @@ python3 uu-task.py --json "只回复 UU_BRIDGE_SMOKE_OK"
 | `UU_TIMEOUT` | `180` | 从调用开始计算的任务总时限，使用 monotonic clock |
 | `UU_CONNECT_TIMEOUT` | `10` | 单次连接时限 |
 | `UU_READY_TIMEOUT` | `15` | `get_state` RPC 就绪时限 |
+| `UU_BRIDGE_RPC_CHECK_TIMEOUT` | `30` | 远端安装器 staged/live `get_state` 探针时限 |
 
 普通任务的顺序固定为：建立连接 → 带 UUID 的 `get_state` → 同一连接发送一次
 `prompt` → 等待当前会话的 `agent_end`（兼容已确认有 assistant 文本的
@@ -125,11 +126,12 @@ GUI 终端逐段粘贴源码或长 base64。远端终端只执行短命令：
 
 ```bash
 mkdir -p /tmp/uu-pi-remote-install
-tar -xzf /tmp/uu-pi-remote-2.0.1-sync-reliable.tar.gz -C /tmp/uu-pi-remote-install
+tar -xzf /tmp/uu-pi-remote-2.0.2-sync-reliable.tar.gz -C /tmp/uu-pi-remote-install
 /tmp/uu-pi-remote-install/install-remote.sh /tmp/uu-pi-remote-install
 ```
 
-安装器会按以下顺序工作：
+安装器会按以下顺序工作（安装探针默认给真实 pi 冷启动 30 秒，必要时可用
+`UU_BRIDGE_RPC_CHECK_TIMEOUT` 调小或调大）：
 
 1. 验证当前登录用户、HOME、部署包 hash、Python 编译、plist 和真实 Python/pi/Node 路径；
 2. 用临时端口启动**暂存版** bridge，直接发送 `get_state`，通过后才允许切换；
