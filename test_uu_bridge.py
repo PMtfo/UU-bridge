@@ -160,6 +160,61 @@ class UUBridgeTests(unittest.TestCase):
             events = read_lines(sock, timeout=1)
         self.assertEqual(events[0].get("code"), "spawn_failed")
 
+    def test_named_target_uses_target_port_and_reports_route(self):
+        with tempfile.TemporaryDirectory(prefix="uu-target-test-") as directory:
+            config = Path(directory) / "targets.json"
+            config.write_text(json.dumps({
+                "version": 1,
+                "self": "controller",
+                "targets": {
+                    "lz-mini": {
+                        "device_id": "device-lz",
+                        "host": "127.0.0.1",
+                        "port": self.bridge.port,
+                    }
+                },
+            }), encoding="utf-8")
+            env = os.environ.copy()
+            env.update({
+                "UU_TARGETS_FILE": str(config),
+                "UU_HOST": "127.0.0.1",
+                "UU_PORT": str(free_port()),
+                "UU_READY_TIMEOUT": "2",
+                "UU_CONNECT_TIMEOUT": "1",
+            })
+            proc = subprocess.run(
+                [sys.executable, str(CLIENT), "--target", "lz-mini", "--json", "task"],
+                env=env, capture_output=True, text=True, timeout=3,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["target"], "lz-mini")
+        self.assertEqual(report["target_device_id"], "device-lz")
+        self.assertEqual(report["port"], self.bridge.port)
+        self.assertEqual(report["result"], "FAKE_OK_中文")
+
+    def test_named_target_rejects_unknown_self_and_invalid_config(self):
+        self.bridge.stop()
+        cases = [
+            (json.dumps({"version": 1, "self": "controller", "targets": {}}), "missing", "target_unknown"),
+            (json.dumps({"version": 1, "self": "controller", "targets": {
+                "controller": {"device_id": "self", "host": "127.0.0.1", "port": 7007}
+            }}), "controller", "target_forbidden"),
+            ("{broken", "lz-mini", "target_config"),
+        ]
+        with tempfile.TemporaryDirectory(prefix="uu-target-errors-") as directory:
+            for content, alias, category in cases:
+                config = Path(directory) / (alias + ".json")
+                config.write_text(content, encoding="utf-8")
+                env = os.environ.copy()
+                env.update({"UU_TARGETS_FILE": str(config), "UU_PORT": str(free_port())})
+                proc = subprocess.run(
+                    [sys.executable, str(CLIENT), "--target", alias, "--check", "--json"],
+                    env=env, capture_output=True, text=True, timeout=2,
+                )
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout)["error"]["category"], category)
+
     def test_no_prompt_after_client_ready_timeout(self):
         # 真实 uu-task 在 prompt 发出前只允许一次就绪重连；此假服务永远不应看到 prompt。
         self.bridge.stop()

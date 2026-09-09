@@ -7,13 +7,13 @@ license: MIT
 platforms: [macos]
 metadata:
   hermes:
-    tags: [remote-agent, rpc, pi, uuyc-cli, cross-mac, uu-bridge, port-forward]
+    tags: [remote-agent, rpc, pi, uuyc-cli, cross-mac, uu-bridge, port-forward, multi-target]
     category: devops
 ---
 
 # UU-bridge：按场景执行
 
-流程版本 `2.1.0-workflow`；当前运行包 `2.0.2-sync-reliable`。两者独立，文档修改不触发远端升级。
+流程版本 `2.1.0-workflow`；当前运行包 `2.1.0-multitarget`。两者独立，文档修改不触发远端升级。
 支持对象是 pi RPC；不能把 Claude Code/Codex CLI 直接代入 pi 命令。
 架构：`uu-task.py → UU TCP 映射 → pi-bridge.py → pi --mode rpc --no-session`。
 pi RPC 使用 stdin/stdout JSONL，不监听 TCP。日常入口只用 `uu-task.py`。
@@ -28,10 +28,40 @@ pi RPC 使用 stdin/stdout JSONL，不监听 TCP。日常入口只用 `uu-task.p
 | bridge/安装器/plist/运行版本升级 | prepare → 交付安装 → full 验收；生命周期变化再做重启检查 | 本次变更对应的验证通过 |
 | 只改客户端/验收脚本 | prepare，必要时一次 accept | 本地测试及对应协议行为 |
 | 只改 README/skill | 校对命令、相对链接及源/安装副本字节一致 | 文档 diff 和同步检查 |
+| 多机互调 | 安装对应角色的 `targets.json`，按目标别名运行一次任务 | 目标别名、设备 ID、端口和最终事件匹配 |
 
 普通任务已在同一连接内检查 get_state；不额外串联 nc、--check、smoke。
 日常成功后即交付。首次安装/故障诊断才读取 [操作与排障](references/operations.md)；
 需要历史目标、耗时或部署证据才读取 [现场记录与复盘](references/deployment-records.md)。
+
+## 四机角色与命名目标
+
+四机拓扑固定为：`controller` 是当前 Mac mini，只向外调用；`lz-mini`、`en-air`、
+`zh-air` 是三台可被调用且彼此互调的远端。三台远端不配置 `controller`，主控不运行
+bridge，因此这里限制的是 UU-bridge 任务调用，不改变 UU 桌面、终端或文件传输权限。
+
+每台发起机器使用 `~/.config/uu-bridge/targets.json`。仓库中的
+`configs/targets.<role>.json` 是对应角色配置，复制后使用：
+
+```bash
+mkdir -p ~/.config/uu-bridge
+cp configs/targets.<role>.json ~/.config/uu-bridge/targets.json
+chmod 600 ~/.config/uu-bridge/targets.json
+```
+
+配置必须包含 `version=1`、本机角色 `self` 和目标字典；每个目标必须有 UU `device_id`、
+`host` 和发起机本地映射 `port`。配置只列允许调用的目标，`self` 即使被手工加入也会被
+客户端拒绝。`UU_TARGETS_FILE` 仅用于测试或指定另一份配置。
+
+```bash
+python3 uu-task.py --target lz-mini "任务"
+python3 uu-task.py --target zh-air --check --json
+python3 uu-flow.py accept --target en-air
+```
+
+指定 `--target` 后不会读取 `UU_HOST`/`UU_PORT`，未知目标不会回退到 7007；不指定目标时
+保留旧的 `UU_HOST`/`UU_PORT` 行为。`--json` 增加 `target`、`target_device_id`、`host`
+和 `port`，用于核对路由，不承担身份认证。
 
 ## 锁定目标与中断续接
 
@@ -53,7 +83,8 @@ python3 uu-task.py --check --json
 python3 uu-flow.py accept
 ```
 
-`UU_HOST`/`UU_PORT` 指向已确认的映射，`UU_TIMEOUT` 默认 180 秒且事件不能刷新总时限。
+`UU_HOST`/`UU_PORT` 指向已确认的映射；`UU_TARGETS_FILE` 可指定目标配置文件。
+`UU_TIMEOUT` 默认 180 秒且事件不能刷新总时限。
 客户端连接默认 10 秒、就绪默认 15 秒；安装探针独立默认 30 秒（`UU_BRIDGE_RPC_CHECK_TIMEOUT`）。
 当前 accept 内部就绪上限 10 秒：若只有它冷启动失败，先定位这一差异，不能仅凭“超时”认定 bridge 数据桥坏了。
 prompt ACK 仅代表接收；以最终事件和 assistant 错误状态判断结束。当前客户端兼容部分 agent_settled；

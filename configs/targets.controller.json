@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "self": "controller",
+  "self_device_name": "孙京君的Mac mini",
+  "targets": {
+    "lz-mini": {
+      "device_id": "aeawtpiqmiavo3x6",
+      "device_name": "lizhaohui的Mac mini",
+      "host": "127.0.0.1",
+      "port": 17001
+    },
+    "en-air": {
+      "device_id": "aeawufjjc4azt6ue",
+      "device_name": "sunjingjun的MacBook Air",
+      "host": "127.0.0.1",
+      "port": 17002
+    },
+    "zh-air": {
+      "device_id": "aeawuejj2iaznrk6",
+      "device_name": "孙京君的MacBook Air",
+      "host": "127.0.0.1",
+      "port": 17003
+    }
+  }
+}

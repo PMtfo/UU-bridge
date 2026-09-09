@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 import socket
 import sys
 import time
@@ -38,6 +39,7 @@ DEFAULT_TASK_TIMEOUT = 180.0
 DEFAULT_CONNECT_TIMEOUT = 10.0
 DEFAULT_READY_TIMEOUT = 15.0
 MAX_FRAME_BYTES = 8 * 1024 * 1024
+DEFAULT_TARGETS_FILE = Path.home() / ".config" / "uu-bridge" / "targets.json"
 
 
 class ClientError(Exception):
@@ -69,6 +71,8 @@ class Config:
     task_timeout: float
     connect_timeout: float
     ready_timeout: float
+    target: Optional[str] = None
+    target_device_id: Optional[str] = None
 
 
 @dataclass
@@ -81,6 +85,10 @@ class RunResult:
     result: Optional[str] = None
     error: Optional[dict[str, str]] = None
     terminal_event: Optional[str] = None
+    target: Optional[str] = None
+    target_device_id: Optional[str] = None
+    host: Optional[str] = None
+    port: Optional[int] = None
 
 
 def _env_text(name: str, default: str) -> str:
@@ -112,9 +120,59 @@ def _env_float(name: str, default: float) -> float:
     return value
 
 
+def _targets_path() -> Path:
+    raw = os.environ.get("UU_TARGETS_FILE", "").strip()
+    return Path(raw).expanduser() if raw else DEFAULT_TARGETS_FILE
+
+
+def _load_target(alias: str) -> tuple[str, int, str]:
+    path = _targets_path()
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise ClientError("target_config", f"目标配置不存在: {path}", EXIT_ARGS) from exc
+    except OSError as exc:
+        raise ClientError("target_config", f"无法读取目标配置 {path}: {exc}", EXIT_ARGS) from exc
+    except json.JSONDecodeError as exc:
+        raise ClientError("target_config", f"目标配置 JSON 无效 {path}: {exc.msg}", EXIT_ARGS) from exc
+
+    if not isinstance(document, dict) or document.get("version") != 1:
+        raise ClientError("target_config", "目标配置必须是 version=1 的 JSON 对象", EXIT_ARGS)
+    self_alias = document.get("self")
+    if not isinstance(self_alias, str) or not self_alias.strip():
+        raise ClientError("target_config", "目标配置缺少非空 self", EXIT_ARGS)
+    if alias == self_alias:
+        raise ClientError("target_forbidden", f"目标 {alias} 是本机角色，不允许调用", EXIT_ARGS)
+
+    targets = document.get("targets")
+    if not isinstance(targets, dict):
+        raise ClientError("target_config", "目标配置缺少 targets 对象", EXIT_ARGS)
+    entry = targets.get(alias)
+    if entry is None:
+        raise ClientError("target_unknown", f"未配置目标 {alias}；不会回退到默认端口", EXIT_ARGS)
+    if not isinstance(entry, dict):
+        raise ClientError("target_config", f"目标 {alias} 的配置必须是对象", EXIT_ARGS)
+
+    host = entry.get("host")
+    device_id = entry.get("device_id")
+    port = entry.get("port")
+    if not isinstance(host, str) or not host.strip():
+        raise ClientError("target_config", f"目标 {alias} 缺少有效 host", EXIT_ARGS)
+    if not isinstance(device_id, str) or not device_id.strip():
+        raise ClientError("target_config", f"目标 {alias} 缺少有效 device_id", EXIT_ARGS)
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ClientError("target_config", f"目标 {alias} 的 port 必须是 1-65535 整数", EXIT_ARGS)
+    return host.strip(), port, device_id.strip()
+
+
 def load_config(args: argparse.Namespace) -> Config:
-    host = _env_text("UU_HOST", DEFAULT_HOST)
-    port = _env_int("UU_PORT", DEFAULT_PORT, 1, 65535)
+    target = (getattr(args, "target", None) or "").strip() or None
+    target_device_id = None
+    if target is None:
+        host = _env_text("UU_HOST", DEFAULT_HOST)
+        port = _env_int("UU_PORT", DEFAULT_PORT, 1, 65535)
+    else:
+        host, port, target_device_id = _load_target(target)
 
     def override(env_name: str, cli_value: Optional[float], default: float) -> float:
         if cli_value is not None:
@@ -129,6 +187,8 @@ def load_config(args: argparse.Namespace) -> Config:
         task_timeout=override("UU_TIMEOUT", args.timeout, DEFAULT_TASK_TIMEOUT),
         connect_timeout=override("UU_CONNECT_TIMEOUT", args.connect_timeout, DEFAULT_CONNECT_TIMEOUT),
         ready_timeout=override("UU_READY_TIMEOUT", args.ready_timeout, DEFAULT_READY_TIMEOUT),
+        target=target,
+        target_device_id=target_device_id,
     )
 
 
@@ -398,7 +458,9 @@ def run(args: argparse.Namespace, log: Callable[[str], None]) -> tuple[RunResult
         sock, reader = _connect_and_ready(config, request_id, deadline, log)
         if args.check:
             elapsed = time.monotonic() - started
-            return RunResult(request_id, mode, "success", "rpc_ready", elapsed, result="ok"), EXIT_OK
+            return RunResult(request_id, mode, "success", "rpc_ready", elapsed, result="ok",
+                             target=config.target, target_device_id=config.target_device_id,
+                             host=config.host, port=config.port), EXIT_OK
         try:
             result, terminal_event = _run_prompt(sock, reader, request_id, args.message, deadline, log)
         except ReadTimeout as exc:
@@ -411,7 +473,10 @@ def run(args: argparse.Namespace, log: Callable[[str], None]) -> tuple[RunResult
             raise ClientError("protocol", str(exc), EXIT_REMOTE) from exc
         elapsed = time.monotonic() - started
         log(f"completed terminal={terminal_event} elapsed={elapsed:.3f}s")
-        return RunResult(request_id, mode, "success", "completed", elapsed, result=result, terminal_event=terminal_event), EXIT_OK
+        return RunResult(request_id, mode, "success", "completed", elapsed, result=result,
+                         terminal_event=terminal_event, target=config.target,
+                         target_device_id=config.target_device_id, host=config.host,
+                         port=config.port), EXIT_OK
     except ClientError as exc:
         elapsed = time.monotonic() - started
         status = "unknown" if exc.exit_code == EXIT_UNKNOWN else "failed"
@@ -423,17 +488,29 @@ def run(args: argparse.Namespace, log: Callable[[str], None]) -> tuple[RunResult
             phase = "executing"
         else:
             phase = "failed"
-        return RunResult(request_id, mode, status, phase, elapsed, error={"category": exc.category, "message": exc.message}), exc.exit_code
+        return RunResult(request_id, mode, status, phase, elapsed,
+                         error={"category": exc.category, "message": exc.message},
+                         target=config.target, target_device_id=config.target_device_id,
+                         host=config.host, port=config.port), exc.exit_code
     except ReadTimeout:
         elapsed = time.monotonic() - started
-        return RunResult(request_id, mode, "failed", "rpc_ready", elapsed, error={"category": "rpc_ready_timeout", "message": "RPC 就绪超时"}), EXIT_READY
+        return RunResult(request_id, mode, "failed", "rpc_ready", elapsed,
+                         error={"category": "rpc_ready_timeout", "message": "RPC 就绪超时"},
+                         target=config.target, target_device_id=config.target_device_id,
+                         host=config.host, port=config.port), EXIT_READY
     except ConnectionEnded:
         elapsed = time.monotonic() - started
-        return RunResult(request_id, mode, "failed", "rpc_ready", elapsed, error={"category": "rpc_ready_eof", "message": "RPC 就绪阶段远端 EOF"}), EXIT_READY
+        return RunResult(request_id, mode, "failed", "rpc_ready", elapsed,
+                         error={"category": "rpc_ready_eof", "message": "RPC 就绪阶段远端 EOF"},
+                         target=config.target, target_device_id=config.target_device_id,
+                         host=config.host, port=config.port), EXIT_READY
     except (OSError, ConnectionError, ProtocolError) as exc:
         elapsed = time.monotonic() - started
         category = "protocol" if isinstance(exc, ProtocolError) else "connect"
-        return RunResult(request_id, mode, "failed", "rpc_ready", elapsed, error={"category": category, "message": str(exc)}), EXIT_READY
+        return RunResult(request_id, mode, "failed", "rpc_ready", elapsed,
+                         error={"category": category, "message": str(exc)},
+                         target=config.target, target_device_id=config.target_device_id,
+                         host=config.host, port=config.port), EXIT_READY
     finally:
         if sock is not None:
             try:
@@ -449,6 +526,7 @@ def run(args: argparse.Namespace, log: Callable[[str], None]) -> tuple[RunResult
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="通过 UU TCP 端口映射同步调用远端 pi")
     parser.add_argument("message", nargs="?", help="要交给远端 pi 的任务")
+    parser.add_argument("--target", help="按 targets.json 中的别名选择目标")
     parser.add_argument("--check", action="store_true", help="只做带 UUID 的 get_state 健康检查")
     parser.add_argument("--json", action="store_true", help="以 JSON 输出结果和错误")
     parser.add_argument("--timeout", type=float, default=None, help="任务总时限，默认 UU_TIMEOUT 或 180 秒")

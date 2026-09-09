@@ -17,6 +17,39 @@ writer=Codex；2026-09-10。首次安装、升级和故障时按需读取。主�
 8. **映射与验收**：核对目标地址 127.0.0.1、目标端口 7007、本地端口、设备名、开关与状态。运行一次 accept --full；它已含三次同会话 get_state。首次安装再按实际 UID 执行 launchctl kickstart -k，跨 UU --check 一次。记录 service/backup/live hash/receipt；不再附加同义探针。
 9. **持久性边界**：保留当前有效连接。专项 UU 重连/关闭面板/全部断开/睡眠唤醒是否通过分别记录；历史机器的结果不迁移到新机器。
 
+## 四机拓扑与九条映射
+
+本用户拓扑中，当前 Mac mini 是 `controller`，只运行客户端；三台远端分别是
+`lz-mini`、`en-air`、`zh-air`，都运行 bridge，并且只配置另外两个远端为目标。
+不要为 controller 安装 bridge，也不要创建指向 controller 的映射。
+
+三台 bridge 都监听目标机的 `127.0.0.1:7007`。每台发起机按目标固定使用本地端口：
+
+| 目标别名 | UU device ID | 发起机本地端口 |
+|---|---|---:|
+| `lz-mini` | `aeawtpiqmiavo3x6` | `17001` |
+| `en-air` | `aeawufjjc4azt6ue` | `17002` |
+| `zh-air` | `aeawuejj2iaznrk6` | `17003` |
+
+每台发起机把仓库中对应的 `configs/targets.<role>.json` 复制为
+`~/.config/uu-bridge/targets.json`。完整配置只列允许的目标；复制后执行一次
+`python3 uu-task.py --target <alias> --check --json`，确认 JSON 中的目标别名、设备 ID
+和本地端口匹配。`--target` 选择配置项后不会回退到 7007。
+
+映射配置顺序为：先在 controller 上新增到三台远端的三条映射，再在 lz-mini、en-air、
+zh-air 各新增到其余两台的两条映射；每条都核对设备名称、device ID、目标地址
+`127.0.0.1`、目标端口 `7007`、本地端口和成功状态。现有 controller 的 7007 旧映射
+可以保留作兼容入口，但命名目标使用 17001/17002/17003。
+
+九条方向完成后运行九次无副作用 smoke，每个发起机只执行目标别名对应的一次命令：
+
+```bash
+python3 uu-task.py --target <alias> --json "只回复 <唯一标记>，不要调用工具，不要读写文件。"
+```
+
+结果必须同时满足目标路由字段正确、精确标记匹配、`agent_end` 和退出码 0。任一方向
+失败只定位该方向的 UU 映射、目标 bridge 日志或 pi，不重装其他已通过方向。
+
 ## GUI 与 CLI 操作
 
 - 先读当前已安装工具帮助，不混用工具版本的参数名。2026-09-10 成功使用的是 `uuyc-cli term open <device-id>` / `term exit <device-id>`；这里的尖括号必须换成目标 ID。

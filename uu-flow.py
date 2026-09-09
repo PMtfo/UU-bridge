@@ -19,7 +19,12 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parent
-RELEASE_FILES = ("VERSION", "pi-bridge.py", "com.uu.pi-bridge.plist.in", "install-remote.sh")
+RELEASE_FILES = (
+    "VERSION", "pi-bridge.py", "com.uu.pi-bridge.plist.in", "install-remote.sh",
+    "install-client.sh", "uu-task.py", "uu-flow.py", "configs/README.md",
+    "configs/targets.controller.json", "configs/targets.lz-mini.json",
+    "configs/targets.en-air.json", "configs/targets.zh-air.json",
+)
 
 
 def sha(data):
@@ -145,6 +150,8 @@ def prepare(args, report):
 
 def accept(args, report):
     deadline = time.monotonic() + args.budget
+    target = (getattr(args, "target", None) or "").strip() or None
+    report["target"] = target
     # Each task already performs get_state in the same session. No duplicate check.
     for number in range(3 if args.full else 1):
         marker = "UU_SMOKE_" + uuid.uuid4().hex[:12]
@@ -152,9 +159,12 @@ def accept(args, report):
         if budget <= 0:
             report["error"] = "acceptance_budget_exhausted_before_next_task"
             return 3
-        argv = [sys.executable, str(ROOT / "uu-task.py"), "--json", "--timeout", str(budget),
-                "--connect-timeout", str(min(5, budget)), "--ready-timeout", str(min(10, budget)),
-                f"只回复 {marker}，不要调用工具，不要读写文件。"]
+        argv = [sys.executable, str(ROOT / "uu-task.py")]
+        if target is not None:
+            argv.extend(["--target", target])
+        argv.extend(["--json", "--timeout", str(budget),
+                     "--connect-timeout", str(min(5, budget)), "--ready-timeout", str(min(10, budget)),
+                     f"只回复 {marker}，不要调用工具，不要读写文件。"])
         started = time.monotonic()
         try:
             result = command(argv, ROOT, budget)
@@ -191,17 +201,18 @@ def main():
     parser.add_argument("action", choices=("prepare", "accept"))
     parser.add_argument("--full", action="store_true", help="accept: three independent smoke tasks")
     parser.add_argument("--force", action="store_true", help="prepare: ignore the local test cache")
+    parser.add_argument("--target", help="accept: 按 targets.json 中的别名选择目标")
     parser.add_argument("--budget", type=float, help="total seconds; prepare 60 / accept 30 / full 90")
     args = parser.parse_args()
-    if args.full and args.action != "accept" or args.force and args.action != "prepare":
-        parser.error("--full only supports accept; --force only supports prepare")
+    if args.full and args.action != "accept" or args.force and args.action != "prepare" or args.target and args.action != "accept":
+        parser.error("--full/--target only support accept; --force only supports prepare")
     if args.budget is None:
         args.budget = 60 if args.action == "prepare" else (90 if args.full else 30)
     if not math.isfinite(args.budget) or args.budget <= 0:
         parser.error("--budget must be finite and positive")
     started = time.monotonic()
     report = {"action": args.action, "status": "failed", "steps": [], "budget_s": args.budget,
-              "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+              "target": getattr(args, "target", None), "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     try:
         code = prepare(args, report) if args.action == "prepare" else accept(args, report)
     except KeyboardInterrupt:

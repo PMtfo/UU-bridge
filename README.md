@@ -1,6 +1,6 @@
 # UU-bridge：同步可靠版
 
-流程入口与分流规则以 [uu-bridge-skill](docs/uu-bridge-skill.md) 为准（流程版本 2.1.0-workflow；运行包仍为 2.0.2-sync-reliable）。
+流程入口与分流规则以 [uu-bridge-skill](docs/uu-bridge-skill.md) 为准（流程版本 2.1.0-workflow；运行包为 2.1.0-multitarget）。
 首次安装/排障按需读 [操作参考](docs/references/operations.md)，历史验证和本轮教训见 [现场记录](docs/references/deployment-records.md)。
 先选日常任务、诊断、安装或升级；文档改动仅校对/同步，不重新部署或重复调用模型。
 
@@ -20,6 +20,19 @@ Mac B: 127.0.0.1:7007 → pi-bridge → pi RPC stdin/stdout
 
 bridge 只绑定 Mac B 的 loopback；它不对公网开放端口。UU 是传输层，不是
 pi RPC 服务本身。Mac B 默认需要目标用户已登录，当前版本不承诺无人登录时可用。
+
+四机模式下，当前 Mac mini 角色为 `controller`，只运行客户端；三台远端角色为
+`lz-mini`、`en-air`、`zh-air`，运行 bridge 并只配置另外两台为目标。角色配置在
+`configs/targets.<role>.json`，复制为 `~/.config/uu-bridge/targets.json` 后按别名调用：
+
+```bash
+cp configs/targets.controller.json ~/.config/uu-bridge/targets.json
+python3 uu-task.py --target lz-mini "任务"
+python3 uu-task.py --target zh-air --check --json
+```
+
+指定 `--target` 时使用配置中的本地映射端口，不读取 `UU_HOST`/`UU_PORT`，也不会回退到
+默认 7007；不指定目标时保持单目标兼容模式。`device_id` 只用于路由核对，不是认证。
 
 ## 日常使用
 
@@ -46,6 +59,7 @@ python3 uu-task.py --json "只回复 UU_BRIDGE_SMOKE_OK"
 | `UU_CONNECT_TIMEOUT` | `10` | 单次连接时限 |
 | `UU_READY_TIMEOUT` | `15` | `get_state` RPC 就绪时限 |
 | `UU_BRIDGE_RPC_CHECK_TIMEOUT` | `30` | 远端安装器 staged/live `get_state` 探针时限 |
+| `UU_TARGETS_FILE` | `~/.config/uu-bridge/targets.json` | 命名目标配置文件 |
 
 普通任务的顺序固定为：建立连接 → 带 UUID 的 `get_state` → 同一连接发送一次
 `prompt` → 等待当前会话的 `agent_end`（兼容已确认有 assistant 文本的
@@ -63,14 +77,15 @@ python3 uu-task.py --json "只回复 UU_BRIDGE_SMOKE_OK"
 | `5` | prompt 已发送后超时、断线或 EOF，执行状态未知 |
 
 `--json` 的字段包括 `request_id`、`mode`、`status`、`phase`、`elapsed_s`、
-`result`、`error` 和 `terminal_event`。退出码 5 意味着不能安全判断远端是否
+`result`、`error`、`terminal_event`，以及命名目标的 `target`、`target_device_id`、
+`host`、`port`。退出码 5 意味着不能安全判断远端是否
 已经产生副作用；调用方不得看到 5 就自动再次发送同一任务。
 
 ## 一次部署
 
 ### 快速路径（2026-09-09）
 
-日常直接运行 `python3 uu-task.py "任务"`，它已有同会话 `get_state`，不需要每次先跑
+日常直接运行 `python3 uu-task.py "任务"` 或 `python3 uu-task.py --target lz-mini "任务"`，它已有同会话 `get_state`，不需要每次先跑
 `--check`、重启服务、重传部署包或重做三次 smoke。连接异常时才单独使用 `--check`。
 
 ```bash
@@ -216,6 +231,7 @@ python3 uu-flow.py accept --full
 |---|---|
 | `uu-task.py` | Mac A 日常同步 CLI、`--check`、`--json`、稳定退出码 |
 | `uu-flow.py` | Mac A 准备/验收编排；复用既有客户端，不增加另一套 RPC |
+| `configs/targets.<role>.json` | 四个角色的允许目标和本地映射端口配置 |
 | `pi-bridge.py` | Mac B TCP ↔ pi stdio bridge |
 | `install-remote.sh` | Mac B 预检、暂存探针、备份、launchd 切换和回滚 |
 | `build-package.sh` | Mac A 构建版本化 hash 部署包 |

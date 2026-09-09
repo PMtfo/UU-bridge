@@ -47,6 +47,6 @@ writer=Codex；记录日期：2026-09-10。下述现场结果来自本对话已�
 
 ## 本次变更范围
 
-流程文档 2.0.2 → 2.1.0-workflow；运行包仍是 2.0.2-sync-reliable。
+流程文档 2.0.2 → 2.1.0-workflow；本轮新增运行包 2.1.0-multitarget，旧目标服务仍是 2.0.2-sync-reliable。
 未新增队列、自动重发、多机调度、远端守护服务或新的 RPC 实现。
 本次不把历史终端收尾 tcp_write_error 认定为已修复问题。

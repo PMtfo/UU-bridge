@@ -56,6 +56,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.acceptance(self.success)[::2], (0, 1))
         self.assertEqual(self.acceptance(self.success, full=True)[::2], (0, 3))
 
+    def test_accept_passes_target(self):
+        report = {"status": "failed", "steps": []}
+        with patch.object(flow, "command", side_effect=self.success) as invoke:
+            code = flow.accept(argparse.Namespace(budget=1, full=False, target="lz-mini"), report)
+        self.assertEqual(code, 0)
+        self.assertEqual(report["target"], "lz-mini")
+        self.assertEqual(invoke.call_args.args[0][2:4], ["--target", "lz-mini"])
+
     def test_unknown_stops_full_without_resend(self):
         result = subprocess.CompletedProcess([], 5, '{"status":"unknown","error":{"category":"eof"}}', "")
         code, report, calls = self.acceptance(lambda *a: result, full=True)
