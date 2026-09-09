@@ -1,7 +1,7 @@
 ---
 name: uu-bridge-skill
 description: "Drive a coding agent on a remote Mac via UU CLI + TCP bridge."
-version: 2.0.0-sync-reliable
+version: 2.0.2-sync-reliable
 author: Hermes Agent
 license: MIT
 platforms: [macos]
@@ -15,7 +15,7 @@ metadata:
 # UU-bridge — 跨 Mac 驱动远端 coding agent（UU 远程 + TCP 桥）
 
 > 完整方案仓库：`PMtfo/UU-bridge`（private）。
-> v2.0-sync-reliable（2026-09-09）：主方案是**同步 TCP 桥 + UU 端口映射**；GUI 只负责一次性映射和必要的文件传输，日常任务不依赖 computer-use。
+> v2.0.2-sync-reliable（2026-09-10）：主方案是**同步 TCP 桥 + UU 端口映射**；GUI 只负责一次性映射和必要的文件传输，日常任务不依赖 computer-use。
 
 ## When to use
 
@@ -23,7 +23,7 @@ metadata:
 - 关键词：跨设备 agent 编排、远程 pi worker、remote agent orchestration、UU-bridge、端口映射、pi-bridge
 - 已有 UU 远程主控/被控端登录同账号，Mac B 已装 pi
 
-## 核心架构（v2.0，动手前必画）
+## 核心架构（v2.0.2，动手前必画）
 
 ```
 主控端 Mac A                    远端 Mac B
@@ -64,15 +64,19 @@ python3 uu-flow.py prepare
 
 ### 2. 远端 Mac B 预检、暂存和切换
 
-通过 UU「文件传输」把 tar 包放到 Mac B 的 `/tmp/`，再在 a1 终端执行短命令：
+优先通过 UU「文件传输」把 tar 包放到 Mac B 的 `/tmp/`，再在目标用户终端执行短命令：
 
 ```bash
-mkdir -p /tmp/uu-pi-remote-2.0.0-sync-reliable
-tar -xzf /tmp/uu-pi-remote-2.0.0-sync-reliable.tar.gz \
-  -C /tmp/uu-pi-remote-2.0.0-sync-reliable
-/tmp/uu-pi-remote-2.0.0-sync-reliable/install-remote.sh \
-  /tmp/uu-pi-remote-2.0.0-sync-reliable
+mkdir -p /tmp/uu-pi-remote-2.0.2-sync-reliable
+tar -xzf /tmp/uu-pi-remote-2.0.2-sync-reliable.tar.gz \
+  -C /tmp/uu-pi-remote-2.0.2-sync-reliable
+/tmp/uu-pi-remote-2.0.2-sync-reliable/install-remote.sh \
+  /tmp/uu-pi-remote-2.0.2-sync-reliable
 ```
+
+如果 UU 文件传输不可用，目标机可浅克隆已确认的私有仓库 commit，再由仓库中的
+`build-package.sh` 生成同样的带 `manifest.sha256` 的部署包；先回读 commit 和包内
+manifest，再运行安装器。GUI 连续两次无可验证进展或超过五分钟时停止重试，不再逐段粘贴源码或 base64。
 
 安装器会按实际解析到的 Python、Node、pi 路径生成 LaunchAgent，先在临时端口启动暂存 bridge 并直接探测 `get_state`，再备份实际文件、原子替换、bootstrap/kickstart `gui/<uid>/com.uu.pi-bridge`，最后探测 7007。任何预检或切换失败都不得继续覆盖；切换失败会尝试从本次备份回滚。
 
@@ -99,14 +103,14 @@ python3 uu-task.py "任务"
 日常任务不用额外先跑 `--check`，仅诊断时单独使用。`accept` 不复用历史健康结果，失败即停，
 精确校验随机回复标记和 `agent_end`；`--full` 不替代重启、UU 重连和睡眠/唤醒专项测试。
 
-环境变量：`UU_HOST`、`UU_PORT`、`UU_TIMEOUT`、`UU_CONNECT_TIMEOUT`、`UU_READY_TIMEOUT`。`--json` 输出 request id、状态、阶段、耗时、最终事件和错误类别；stdout 保留最终回复，阶段信息写 stderr。
+环境变量：`UU_HOST`、`UU_PORT`、`UU_TIMEOUT`、`UU_CONNECT_TIMEOUT`、`UU_READY_TIMEOUT`、`UU_BRIDGE_EXPECTED_USER`、`UU_BRIDGE_RPC_CHECK_TIMEOUT`。`--json` 输出 request id、状态、阶段、耗时、最终事件和错误类别；stdout 保留最终回复，阶段信息写 stderr。
 
-### 5. 已验证交付记录（2026-09-09）
+### 5. 已验证交付记录（2026-09-10）
 
-- 版本：`2.0.0-sync-reliable`；部署包 SHA-256：`07775c2bb326906ae2638bdf428c5d94448c83f5083c8d0580c5c36264037138`。
-- Mac B：`gui/501/com.uu.pi-bridge`、`127.0.0.1:7007`、live `pi-bridge.py` hash `4af8e98565a358b6f2094e5c903e87a099e98aaff5b616426acec54e45d4c5c9`。
-- 回滚备份：`/Users/a1/.local/state/uu-bridge/backups/20260909-000809`。
-- 暂存/live `get_state`、跨 UU `--check`、三次无副作用 smoke、bridge 重启和目标 Mac B UU 重连后的真实 smoke 均通过；睡眠/唤醒与全断开后的持久性未验证。
+- 版本：`2.0.2-sync-reliable`；GitHub `main` commit：`ed3b9eb384c9b8cf0e17064821f4042196a2ab84`。
+- 目标 Mac B：`孙京君的MacBook Air`，用户 `sunjingjun`；服务 `gui/501/com.uu.pi-bridge`，监听 `127.0.0.1:7007`，live `pi-bridge.py` hash `4af8e98565a358b6f2094e5c903e87a099e98aaff5b616426acec54e45d4c5c9`。
+- 回滚备份：`/Users/sunjingjun/.local/state/uu-bridge/backups/20260910-004628`。
+- 本地 `17/17` 回归通过；暂存/live `get_state`、跨 UU `--check`、三次独立无副作用 smoke、bridge 重启后的 `--check` 均通过。睡眠/唤醒、关闭全部 UU 连接后的持久性和单独的受控 UU 重连专项仍未验证。
 
 ## 模式 B 兜底（term + tmux relay，旧方案）
 
@@ -147,8 +151,8 @@ pi `--mode rpc` 是 stdio 协议，`--rpc` 不开放端口。**必须先 pi-brid
 ### 坑 5：远端部署大文件 → 只传完整包并做 hash 校验
 - 传源码、长 heredoc、单行 base64 会被 UU 终端截断或破坏缩进。
 - 正常流程使用一次性 tar 包、包内 `manifest.sha256` 和安装器预检。
-- 不要把 7007 映射临时改成文件接收器：UU 可能先发空连接探测，导致 0 字节假上传；必须用 UU 文件传输并回读外层 tar 的 SHA-256。
-- 文件传输 GUI 连续两次无可验证进展或超过五分钟时停止自动重试，交付人工传输步骤；在 hash 校验前不得运行安装器。
+- 不要把 7007 映射临时改成文件接收器：UU 可能先发空连接探测，导致 0 字节假上传；优先用 UU 文件传输并回读外层 tar 的 SHA-256，传输不可用时走已校验的 GitHub commit fallback。
+- 文件传输 GUI 连续两次无可验证进展或超过五分钟时停止自动重试；在 hash/commit 校验前不得运行安装器。
 
 ### 坑 6：cua-driver type_text 标点转全角
 `"` `{` `:` `(` 会被输入法转全角 → JSON/SQL 解析失败。**用 clipboard_write + Cmd+V 粘贴**（字节级保真）。
@@ -173,7 +177,7 @@ pi `--mode rpc` 是 stdio 协议，`--rpc` 不开放端口。**必须先 pi-brid
 
 ## 验收 checklist
 
-### 模式 A（v2.0-sync-reliable）
+### 模式 A（v2.0.2-sync-reliable）
 - [ ] Mac A 本地 py_compile、bash -n、plutil、fake-pi 协议/生命周期测试通过
 - [ ] 部署包完整，Mac B 回读 tar 包 SHA-256 与 Mac A 一致
 - [ ] 安装器预检通过，目标 bridge 由 `gui/<uid>/com.uu.pi-bridge` 管理，不依赖固定 PID
@@ -198,7 +202,7 @@ pi `--mode rpc` 是 stdio 协议，`--rpc` 不开放端口。**必须先 pi-brid
 
 ## Related skills
 
-变更记录：2026-09-09 / Codex：新增 Mac A 快速准备与分级验收入口；本地测试缓存绑定源码/环境/包 hash，远端健康不缓存；收窄 `ProcessType` 根因结论。远端运行文件未因这次流程优化而替换。
+变更记录：2026-09-10 / Codex：将方案文档同步到 `2.0.2-sync-reliable`；记录动态用户/pi 路径、30 秒冷启动探针、GitHub commit fallback 和孙京君的 MacBook Air 现场验收结果。睡眠/唤醒与全断开持久性保持未验证，不把保存过映射推断为永久在线。
 
 - `computer-use` — 本机桌面自动化（模式 B 兜底才用，模式 A 不需要）
 - `macos-gui-automation` — cua-driver CLI 直调（端口映射一次性配置时用）
