@@ -1,5 +1,9 @@
 # UU-bridge：同步可靠版
 
+流程入口与分流规则以 [uu-bridge-skill](docs/uu-bridge-skill.md) 为准（流程版本 2.1.0-workflow；运行包仍为 2.0.2-sync-reliable）。
+首次安装/排障按需读 [操作参考](docs/references/operations.md)，历史验证和本轮教训见 [现场记录](docs/references/deployment-records.md)。
+先选日常任务、诊断、安装或升级；文档改动仅校对/同步，不重新部署或重复调用模型。
+
 这个目录提供一条纯 CLI 的同步调用链：Mac A 上的 `uu-task.py` 通过网易 UU
 端口映射，把任务交给 Mac B 登录用户的 `pi-bridge.py`，bridge 再为每条
 连接启动一个 `pi --mode rpc --no-session`，最后把 JSONL 事件原样传回。
@@ -22,7 +26,7 @@ pi RPC 服务本身。Mac B 默认需要目标用户已登录，当前版本不�
 ```bash
 cd ~/Desktop/Hermes/scripts/uu-pi-remote
 
-# 只检查映射、bridge 和 pi 是否能完成 get_state；不调用模型
+# 仅诊断时使用；普通任务内置此检查，不需要先额外执行
 python3 uu-task.py --check
 
 # 同步执行一个任务；stdout 只有最终 assistant 回复
@@ -93,16 +97,10 @@ python3 uu-flow.py accept --full
 安装器、plist 或版本内容改变才走传包和切换。`accept --full` 只覆盖三次模型任务，
 不替代首次部署的重启、UU 重连和睡眠/唤醒等专项验收。
 
-本轮实测（2026-09-09，Mac A 计时）：冷准备 12.184 秒，17/17 离线测试通过；
-相同源码再次准备命中缓存，脚本内部耗时 0.008 秒；跨 UU 快速验收 7.184 秒，
-`marker_match=true`、`terminal_event=agent_end`、退出码 0。
-对应报告为 `dist/receipts/prepare-20260909-004023-76bf5181.json`、
-`prepare-20260909-004249-b90e50f6.json` 和 `accept-20260909-004202-b3f0ed8a.json`。
-这些是单次观测，不是模型响应速度保证；本轮未重部署远端、未重做重连或睡眠专项。
-第一次被校验器拒绝的含 `._*` 包已移至 `dist/rejected/`，不得传送安装；失败报告保留供排查。
-
-先在 Mac A 完成本地测试，再传部署包。GitHub 不是部署依赖，也不需要先
-commit/push。
+耗时与历史目标证据统一存放在上述现场记录中，不将一次观测当作性能保证。
+失败包和失败 receipt 不能作为安装依据。
+先在 Mac A 完成本地测试，再传部署包。GitHub 不是所有部署的依赖；
+若已知目标不支持 UU 文件传输、且有仓库访问权限，可以直接选择已验证 commit 的 Git 交付。
 
 ```bash
 cd ~/Desktop/Hermes/scripts/uu-pi-remote
@@ -116,13 +114,13 @@ python3 uu-flow.py prepare
 - `com.uu.pi-bridge.plist.in`：带实际路径占位符的 LaunchAgent 模板；
 - `VERSION` 与 `manifest.sha256`：版本和字节校验。
 
-使用 UU 文件传输把 tar 包**一次**放到 Mac B，例如 `/tmp/`。不要再通过
+文件传输可用时，用 UU 把 tar 包**一次**放到 Mac B，例如 `/tmp/`。不要再通过
 GUI 终端逐段粘贴源码或长 base64。远端终端只执行短命令：
 
 不要把已经映射到 7007 的业务 TCP 端口临时改成“文件接收器”来传包：UU
 可能先发空连接探测，接收器会误把探测当成上传并生成 0 字节文件；本地
-`sendall` 返回也不能证明远端收到了字节。必须使用 UU 文件传输，并在远端
-回读外层 tar 包 SHA-256 后才解压/安装。
+`sendall` 返回也不能证明远端收到了字节。使用 UU 文件传输时，在远端
+回读外层 tar 包 SHA-256 后才解压/安装；Git 交付则核对已测试的 commit、源码文件 hash 与包内 manifest。
 
 ```bash
 mkdir -p /tmp/uu-pi-remote-install
@@ -147,9 +145,9 @@ tar -xzf /tmp/uu-pi-remote-2.0.2-sync-reliable.tar.gz -C /tmp/uu-pi-remote-insta
 客户端退出、映射面板关闭后的永久在线；这些是验收条件，不是静态配置可以
 推断的结论。
 
-GUI 连续两次没有可验证进展，或文件传输超过五分钟仍未完成，就停止 GUI
-重试，改为人工完成“传包 → 解压 → 执行安装器”三条命令；恢复前不要执行
-替换命令。
+GUI 连续两次没有可验证进展，或五分钟无交付进展，就停止该路径；
+明确“不支持”则立即切换。已有仓库权限时走已验证 commit 的 Git 交付，
+否则交付人工传包步骤。完整性校验通过前不要执行替换命令。
 
 ## bridge 的可靠性约束
 
@@ -185,13 +183,13 @@ prompt 后损坏 JSON、需要交互和“不发送第二次 prompt”。
 ### Mac B 本机
 
 ```bash
-python3 -m py_compile /Users/a1/pi-bridge.py
+python3 -m py_compile "$HOME/pi-bridge.py"
 launchctl print gui/$(id -u)/com.uu.pi-bridge
 lsof -nP -iTCP:7007 -sTCP:LISTEN
 ```
 
-随后在 Mac B 本机先跑安装器的 staged probe；不要把端口监听当作 RPC 成功，
-必须看到 `GET_STATE_OK`。
+这些命令用于诊断；正常安装以安装器已有的 staged/live `GET_STATE_OK` 为准，
+不在收尾重复运行相同探针，也不把端口监听当作 RPC 成功。
 
 ### 跨 UU
 
@@ -210,7 +208,7 @@ python3 uu-flow.py accept --full
 3. 有 connection 但 `spawn failed`：看 `PI_BIN`、Python、Node、HOME 和 launchd 的 PATH；错误现在会回到客户端，不再静默吞掉。
 4. `--check` 成功、任务退出 4：问题在 pi RPC/模型/交互或协议层，查 `/tmp/pi-bridge-pi.stderr.log` 和对应连接 ID。
 5. 任务退出 5：prompt 已发送，状态未知。保留 `request_id`、时间和 bridge 日志，先人工判断副作用，不自动重发。
-6. 7007 被其他 PID 占用：安装器会中止；只在确认属于旧 `/Users/a1/pi-bridge.py` 后才停止，不杀未知服务。
+6. 7007 被其他 PID 占用：安装器会中止；只在确认属于目标当前用户的旧 bridge 后才停止，不杀未知服务。
 
 ## 文件角色
 
