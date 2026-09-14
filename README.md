@@ -245,3 +245,44 @@ python3 uu-flow.py accept --full
 
 本版明确不建设持久任务队列、断线续跑、自动重试、多机调度，也不以旧
 tmux session 的存活作为新的 TCP 健康证据。
+
+## 仓库结构
+
+共 **31 个受控文件**（`git ls-files` 实测）。
+
+```text
+.
+├── pi-bridge.py                        # Mac B 侧 bridge：每条连接启动 pi --mode rpc --no-session
+├── uu-task.py                          # Mac A 侧客户端：单次任务同步调用（--target/--check/--json）
+├── uu-flow.py                          # 多步流程编排（流程版本 2.1.0-workflow）
+├── rpc-client.py / rpc-send.sh         # 低层 RPC 调试入口
+├── connect.sh                          # 建立/校验 UU 端口映射连接
+├── configs/                            # 5：角色化目标配置
+│   ├── README.md
+│   └── targets.{controller,lz-mini,en-air,zh-air}.json
+├── install-client.sh / install-remote.sh   # 客户端 / bridge 端安装
+├── com.uu.pi-bridge.plist(.in)         # launchd 常驻模板与生成结果
+├── build-package.sh                    # 打运行包（2.1.0-multitarget）
+├── checkpoint-6.sh                     # 分阶段自检
+├── find-uuyc-cli.sh                    # 定位网易 UU CLI
+├── fix-osascript-tcc.sh                # 修复 osascript TCC 授权
+├── post-auth-check.sh                  # 授权后连通性复核
+├── test_uu_bridge.py / test_uu_flow.py # 单元测试
+├── fixtures/fake-pi-rpc.py             # 测试替身，避免真调 pi
+├── requirements.txt / VERSION
+├── docs/
+│   ├── uu-bridge-skill.md              # Skill 化使用说明
+│   └── references/                     # 3：operations.md、deployment-records.md、
+│                                       #    retrospective-20260912.md
+├── README.md
+└── .gitignore
+```
+
+分桶求和：`configs/` 5 + `docs/` 4 + `fixtures/` 1 + 21 个根文件 = 31 ✓
+
+## 安全边界
+
+- bridge 只绑定 Mac B 的 loopback，不对公网开放；网易 UU 只承担端口映射的传输层，本身不是 pi RPC 服务。
+- Mac B 需要目标用户处于已登录状态；不承诺无人登录时可用。
+- `device_id` 仅用于路由核对，不是认证凭据。
+- `docs/references/` 中记录的部署与复盘状态是「最后已知记录」，不是实时在线保证；文档改动只做校对与同步，不触发重新部署或重复调用模型。
