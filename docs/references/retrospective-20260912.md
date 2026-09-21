@@ -193,3 +193,29 @@ receipt 留在本地，未把完整日志或机器私密内容上传仓库。
 
 2026-09-12 / writer=Codex：新增本复盘、九方向进度表和续接清单；在 README 和旧现场记录加入入口。
 仅变更文档，保留运行包版本与既有配置；远端安装、互调映射和验收仍按上表状态推进。
+
+## 2026-09-22 续接记录：lz-mini 端映射已回读，en-air 仍待解锁
+
+writer=Codex；记录日期：2026-09-22（Asia/Shanghai）。本节只记录本轮实时读回，不替代后文历史结论。
+
+### 本轮已确认事实
+
+- 按本轮限定试验接入 Jev：使用已安装配置调用 `loadConfig()` 与 `decide()`，合成状态返回 provider=`typesafe`、model=`jev-1.13.0`、选择=`a0`、confidence=`0.56`、API 耗时约 `2311 ms`。置信度低于 `0.8` 门槛，未让 Jev 猜 UU 原生控件；本轮 UI 操作由 Codex 直接执行，不能宣称 Jev 带来提速。
+- 在 `lz-mini` 目标机自己的 UU 界面中，选中目标 `sunjingjun的MacBook Air`（en-air）后回读端口映射列表：`pi-bridge-en-air`，本地端口 `17002`，目标 `127.0.0.1:7007`，状态“成功”，开关启用。该条是目标侧面板读回，不是控制机同名规则的替代证据。
+- 通过 `lz-mini` 的远程终端向本机 `127.0.0.1:17002` 发送 JSONL `get_state`，收到匹配请求的 `type=response`、`command=get_state`、`success=true` 响应；本次检查退出为成功。终端中生成的请求标识前缀为 `uu-check-lz-`，完整 UUID 只显示在远程终端画面，未在控制机锁屏前复制到本地日志，因此不臆造完整 ID；后续解锁后需重新跑一次带完整 receipt 的检查。
+- 以上只证明 `lz-mini → en-air` 当前有一条实际 `get_state` 成功读回，方向计数为 `1/2`。面板成功/启用和一次 `get_state` 不能替代另一方向验收。
+
+### 当前阻塞与边界
+
+- 本轮继续操作时，CUA 返回当前控制机 macOS 已锁屏且自动解锁失败；未输入密码，也未点击“自动解锁被控端”。在控制机由用户手动解锁前，不再重复 UI 尝试。
+- `en-air` 此前的远程桌面与终端均回读为 macOS 登录界面/被控端锁屏，尚未进入 en-air 自有 UU 端口映射界面，`pi-bridge-lz-mini`（`17001 → 127.0.0.1:7007`）没有目标侧配置证据，也没有从 en-air 发起的 `get_state`。
+- 没有重启 lz-mini 或 en-air 的远端 UU agent，没有直接重建 MMKV 规则；现有 lz-mini 条目沿用并通过正常界面回读。
+
+### 2026-09-22 checkpoint
+
+| 发起机 | 目标 | 本地端口 | 本轮证据 | 状态 |
+|---|---|---:|---|---|
+| lz-mini | en-air | 17002 | lz-mini 自有面板成功/启用；从 lz-mini 发送匹配 `get_state` 并收到 `success=true` | `PASS`（方向 `1/2`） |
+| en-air | lz-mini | 17001 | en-air 仍锁屏，尚未进入自有面板，未做远端读回 | `WAITING_UPSTREAM` |
+
+恢复条件：用户先手动解锁当前控制机和 en-air 的 macOS 会话并保持连接；随后在 en-air 自有 UU 面板配置并回读 `pi-bridge-lz-mini`，再分别从两台目标运行带完整 request ID、时间、耗时和退出码的 `get_state` receipt。完成标准仍是两方向均成功（`2/2`），不以主观百分比替代。
