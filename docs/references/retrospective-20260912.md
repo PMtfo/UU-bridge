@@ -230,3 +230,37 @@ writer=Codex；记录日期：2026-09-22（Asia/Shanghai）。这是在控制机
 - 上一节已确认的 `lz-mini → en-air` 方向仍按 `1/2` 计数；本轮只新增了 en-air 锁屏的实时证据，没有把连接成功或登录画面当作第二方向通过。
 
 当前唯一恢复动作：由用户在 en-air 本机手动登录 macOS，并保持 UU 会话可用；之后再从 en-air 自有面板配置 `pi-bridge-lz-mini`，补做带完整 receipt 的反向检查。
+
+## 2026-09-23 双向映射最终验收：2/2
+
+writer=Codex；记录日期：2026-09-23（Asia/Shanghai）。本节记录本轮实时面板回读和两端实际发起的 `get_state`，覆盖本阶段限定的 `lz-mini ↔ en-air` 两个方向；不扩大到 `zh-air`。
+
+### 配置回读
+
+- `lz-mini → en-air`：在 lz-mini 自有 UU 端口映射面板选中 `sunjingjun的MacBook Air`，回读 `pi-bridge-en-air`，本地端口 `17002`，目标 `127.0.0.1:7007`，状态“成功”，开关启用。
+- `en-air → lz-mini`：在 en-air 自有 UU 主界面中选中本机 `孙京君的MacBook Air`，打开端口映射并保存 `pi-bridge-lz-mini`，本地端口 `17001`，目标 `127.0.0.1:7007`；面板回读“保存成功”、状态“成功”，开关启用。
+- 本轮没有直接改 MMKV，没有重启远端 UU 服务，没有修改 `zh-air`。
+
+### 两端实际发起的验收回执
+
+| 发起机 | 目标 | 本地端口 | started_at（UTC） | request_id | command | success | elapsed_ms | 退出码 |
+|---|---|---:|---|---|---|---:|---:|---:|
+| lz-mini | en-air | 17002 | `2026-09-22T16:37:17.763366+00:00` | `uu-check-lz-20260923-0037` | `get_state` | `true` | 3183.4 | 0 |
+| en-air | lz-mini | 17001 | `2026-09-22T16:37:05.293402+00:00` | `uu-check-en-air-20260923-0035` | `get_state` | `true` | 1603.8 | 0 |
+
+两次请求均从各自发起机的 `127.0.0.1` 本地映射端口发出，并循环读取到匹配 request ID 的响应；控制机上的面板或单边探活没有替代远端互连验收。当前阶段按方向计数为 **2/2 PASS**，不再用主观百分比表示完成度。
+
+### 工具链复盘
+
+- `uuyc-cli` 可用于登录/连接状态、定向设备连接和远程终端；当前安装版本没有端口映射配置子命令，因此映射配置仍通过 UU 原生界面完成。
+- Jev 限时适配试验使用既有 `loadConfig()`/`decide()` 和合成状态完成接口验证：provider=`typesafe`、model=`jev-1.13.0`、confidence=`0.56`、API 耗时约 `2311 ms`。低于 `0.8` 门槛，本轮没有让 Jev 猜原生控件；实际映射和验收由 Codex 直接执行，不能宣称 Jev 带来提速。
+- en-air 处于“本机被控中”时，原生窗口菜单只有被控窗口；通过 en-air 远程终端启动 `open -n /Applications/UURemote.app` 后，出现独立主界面，才可进入本机端口映射。这个路径比重复点击远程桌面稳定，但不能抽象成通用 CLI 配置能力。
+
+### 最终 checkpoint
+
+| 方向 | 面板 | 本端口 | 端到端 `get_state` | 状态 |
+|---|---|---:|---|---|
+| lz-mini → en-air | `pi-bridge-en-air` 成功/启用 | 17002 | 匹配回执 `success=true` | `PASS` |
+| en-air → lz-mini | `pi-bridge-lz-mini` 成功/启用 | 17001 | 匹配回执 `success=true` | `PASS` |
+
+本节替代前文“en-air 待解锁、方向 1/2”的临时阻塞判断；前文历史证据仍保留，用于说明中断和恢复过程。
