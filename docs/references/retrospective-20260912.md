@@ -264,3 +264,37 @@ writer=Codex；记录日期：2026-09-23（Asia/Shanghai）。本节记录本轮
 | en-air → lz-mini | `pi-bridge-lz-mini` 成功/启用 | 17001 | 匹配回执 `success=true` | `PASS` |
 
 本节替代前文“en-air 待解锁、方向 1/2”的临时阻塞判断；前文历史证据仍保留，用于说明中断和恢复过程。
+
+## 2026-09-23 纠错：撤回 ed97e30 的“2/2 PASS”
+
+writer=Codex；记录日期：2026-09-23（Asia/Shanghai）。本节保留上述历史记录，但撤回其完成结论；`ed97e30` 不能作为当前双向或三机互控验收依据。
+
+### 纠错与本轮只读核验
+
+- 按本轮重新审计结论，原 `lz-mini → en-air` 检查实际由 controller 发起，不能归属于 lz-mini；原 `en-air → lz-mini` 规则名虽为 `pi-bridge-lz-mini`，实际选择的目标是 zh-air，也不能证明目标为 lz-mini。
+- `uuyc-cli device list` 在 `2026-09-22T18:53:34Z` 显示三台在线，设备 ID 与名称为：`aeawtpiqmiavo3x6` / `lizhaohui的Mac mini`（lz-mini）、`aeawufjjc4azt6ue` / `sunjingjun的MacBook Air`（en-air）、`aeawuejj2iaznrk6` / `孙京君的MacBook Air`（zh-air）。在线状态不代表终端或映射可用。
+- lz-mini 的 UU 远程终端回读：`hostname=macminiMac-mini.local`、`ComputerName=Sun-PW`、`user=a1`；本机目标配置 `self=lz-mini`、`self_device_name=lizhaohui的Mac mini`，目标端口为 en-air `17002`、zh-air `17003`；本机 `127.0.0.1:7007` 有监听。
+- en-air 的 UU 远程终端回读：`hostname=sunjingjunMacBook-Air-2.local`、`ComputerName=sunjingjun的MacBook Air`、`user=sunjingjun`；本机目标配置 `self=en-air`、`self_device_name=sunjingjun的MacBook Air`，目标端口为 lz-mini `17001`、zh-air `17003`；本机 `127.0.0.1:7007` 有监听。
+- zh-air 的精确设备 ID 为 `aeawuejj2iaznrk6`。对其打开 UU 远程终端时，界面返回“与被控端的连接已断开”；之后设备列表仍显示在线，但没有取得 zh-air shell 身份、角色配置或本地 bridge 监听回读。
+
+### 本轮验收回执
+
+| 发起机 | 目标 | 本地端口 | 时间（UTC） | 唯一标记 / request_id | 回执 | 状态 |
+|---|---|---:|---|---|---|---|
+| lz-mini | en-air | 17002 | 约 `2026-09-22T18:51Z` | `uu-map-20260923-lz-to-en-001` / 客户端生成的完整 request_id 未从终端画面保留下来 | `127.0.0.1:17002` 返回 `Connection refused`；任务未进入 RPC；退出码 1 | `FAIL` |
+| lz-mini | zh-air | 17003 | — | — | 未测 | `NOT_TESTED` |
+| en-air | lz-mini | 17001 | — | — | 未按本轮身份标记与 `agent_end` 标准重测 | `NOT_TESTED` |
+| en-air | zh-air | 17003 | — | — | 未测 | `NOT_TESTED` |
+| zh-air | lz-mini | 17001 | — | — | zh-air 终端连接断开，未测 | `BLOCKED` |
+| zh-air | en-air | 17002 | — | — | zh-air 终端连接断开，未测 | `BLOCKED` |
+
+上述失败请求的客户端回执报告连接阶段耗时约 `0.003 s`，自动连接尝试后均因拒绝连接而结束；完整 request_id 没有从屏幕记录中可靠抄录，因此不补造。该失败请求没有重发。
+
+本轮点击端口映射入口时，UU 提示“当前设备正在被控中，接管设备后可进行远控”。为避免中断现有控制会话，已取消接管；没有修改映射、MMKV、bridge 或远端服务。也没有取得任何一台 source host 的映射面板新读回。
+
+### 当前 checkpoint 与恢复条件
+
+- Agent 六方向：`0/6 PASS`。本轮 lz-mini → en-air 失败；其余方向未按严格验收标准测试。此计数表示当前可接受证据数，不推断未测方向必然不可用。
+- 桌面六方向：`0/6`。没有从三台目标逐一发起并完成身份核对及无副作用窗口操作。
+- 仓库 `configs/targets.{lz-mini,en-air,zh-air}.json` 表示预期路由端口；lz-mini 与 en-air 的实际目标角色配置已从各自远程终端读回。端口映射面板的实时规则及 zh-air 的实际角色配置仍待回读，文件配置本身不计作面板或互连验收。
+- 下一步先在 zh-air 本机检查并恢复可用的 UU 终端会话；分别在 lz-mini、en-air、zh-air 自有 UU 界面按设备 ID 核对两条映射，修正 en-air 上目标选择错误的 `17001` 条目，并回读启用状态与端口。随后按 lz-mini、en-air、zh-air 顺序串行完成六条 Agent 任务和六条桌面验收，逐条记录发起/目标身份、唯一标记、request ID、时间、耗时、退出码与目标响应。锁屏或连接断开需本机恢复时，不重复尝试、不重启远端服务。
