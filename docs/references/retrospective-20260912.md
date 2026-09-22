@@ -219,3 +219,14 @@ writer=Codex；记录日期：2026-09-22（Asia/Shanghai）。本节只记录本
 | en-air | lz-mini | 17001 | en-air 仍锁屏，尚未进入自有面板，未做远端读回 | `WAITING_UPSTREAM` |
 
 恢复条件：用户先手动解锁当前控制机和 en-air 的 macOS 会话并保持连接；随后在 en-air 自有 UU 面板配置并回读 `pi-bridge-lz-mini`，再分别从两台目标运行带完整 request ID、时间、耗时和退出码的 `get_state` receipt。完成标准仍是两方向均成功（`2/2`），不以主观百分比替代。
+
+## 2026-09-22 续接记录（二）：en-air 在线但停在登录界面
+
+writer=Codex；记录日期：2026-09-22（Asia/Shanghai）。这是在控制机解锁后的新现场读回。
+
+- `uuyc-cli status` 回读登录、网络和本地 XPC 均正常；设备列表显示 `lz-mini`、`en-air`、`zh-air` 均在线。
+- 对 `en-air`（设备 ID `aeawufjjc4azt6ue`）发起定向连接后，UU 成功打开远程桌面，但画面明确停在 `sunjingjun` 的 macOS 登录界面，屏幕时钟为 `23:30`。这确认“设备在线”不等于“用户会话已解锁”。
+- 本轮没有输入账户密码、没有点击“自动解锁被控端”，也没有重启 en-air 远端 UU agent；因此无法进入 en-air 自有端口映射面板，`17001 → 127.0.0.1:7007` 仍没有目标侧规则或反向 `get_state` 证据。
+- 上一节已确认的 `lz-mini → en-air` 方向仍按 `1/2` 计数；本轮只新增了 en-air 锁屏的实时证据，没有把连接成功或登录画面当作第二方向通过。
+
+当前唯一恢复动作：由用户在 en-air 本机手动登录 macOS，并保持 UU 会话可用；之后再从 en-air 自有面板配置 `pi-bridge-lz-mini`，补做带完整 receipt 的反向检查。
