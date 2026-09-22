@@ -273,7 +273,7 @@ writer=Codex；记录日期：2026-09-23（Asia/Shanghai）。本节保留上述
 
 - 按本轮重新审计结论，原 `lz-mini → en-air` 检查实际由 controller 发起，不能归属于 lz-mini；原 `en-air → lz-mini` 规则名虽为 `pi-bridge-lz-mini`，实际选择的目标是 zh-air，也不能证明目标为 lz-mini。
 - `uuyc-cli device list` 在 `2026-09-22T18:53:34Z` 显示三台在线，设备 ID 与名称为：`aeawtpiqmiavo3x6` / `lizhaohui的Mac mini`（lz-mini）、`aeawufjjc4azt6ue` / `sunjingjun的MacBook Air`（en-air）、`aeawuejj2iaznrk6` / `孙京君的MacBook Air`（zh-air）。在线状态不代表终端或映射可用。
-- lz-mini 的 UU 远程终端回读：`hostname=macminiMac-mini.local`、`ComputerName=Sun-PW`、`user=a1`；本机目标配置 `self=lz-mini`、`self_device_name=lizhaohui的Mac mini`，目标端口为 en-air `17002`、zh-air `17003`；本机 `127.0.0.1:7007` 有监听。
+- UU 设备 ID `aeawtpiqmiavo3x6` 的远程终端回读：`hostname=macminiMac-mini.local`、`ComputerName=Sun-PW`、`user=a1`；目标配置 `self=lz-mini`、`self_device_name=lizhaohui的Mac mini`，目标端口为 en-air `17002`、zh-air `17003`；本机 `127.0.0.1:7007` 有监听。UU 设备名和角色配置彼此吻合，但 `ComputerName=Sun-PW`、用户 `a1` 与设备名不一致，物理机器身份仍待核对，不能仅凭角色配置通过身份验收。
 - en-air 的 UU 远程终端回读：`hostname=sunjingjunMacBook-Air-2.local`、`ComputerName=sunjingjun的MacBook Air`、`user=sunjingjun`；本机目标配置 `self=en-air`、`self_device_name=sunjingjun的MacBook Air`，目标端口为 lz-mini `17001`、zh-air `17003`；本机 `127.0.0.1:7007` 有监听。
 - zh-air 的精确设备 ID 为 `aeawuejj2iaznrk6`。对其打开 UU 远程终端时，界面返回“与被控端的连接已断开”；之后设备列表仍显示在线，但没有取得 zh-air shell 身份、角色配置或本地 bridge 监听回读。
 
@@ -281,7 +281,7 @@ writer=Codex；记录日期：2026-09-23（Asia/Shanghai）。本节保留上述
 
 | 发起机 | 目标 | 本地端口 | 时间（UTC） | 唯一标记 / request_id | 回执 | 状态 |
 |---|---|---:|---|---|---|---|
-| lz-mini | en-air | 17002 | 约 `2026-09-22T18:51Z` | `uu-map-20260923-lz-to-en-001` / 客户端生成的完整 request_id 未从终端画面保留下来 | `127.0.0.1:17002` 返回 `Connection refused`；任务未进入 RPC；退出码 1 | `FAIL` |
+| lz-mini alias（物理身份待核） | en-air | 17002 | 约 `2026-09-22T18:51Z` | `uu-map-20260923-lz-to-en-001` / 客户端生成的完整 request_id 未从终端画面保留下来 | `127.0.0.1:17002` 返回 `Connection refused`；任务未进入 RPC；退出码 1 | `FAIL` |
 | lz-mini | zh-air | 17003 | — | — | 未测 | `NOT_TESTED` |
 | en-air | lz-mini | 17001 | — | — | 未按本轮身份标记与 `agent_end` 标准重测 | `NOT_TESTED` |
 | en-air | zh-air | 17003 | — | — | 未测 | `NOT_TESTED` |
@@ -296,5 +296,5 @@ writer=Codex；记录日期：2026-09-23（Asia/Shanghai）。本节保留上述
 
 - Agent 六方向：`0/6 PASS`。本轮 lz-mini → en-air 失败；其余方向未按严格验收标准测试。此计数表示当前可接受证据数，不推断未测方向必然不可用。
 - 桌面六方向：`0/6`。没有从三台目标逐一发起并完成身份核对及无副作用窗口操作。
-- 仓库 `configs/targets.{lz-mini,en-air,zh-air}.json` 表示预期路由端口；lz-mini 与 en-air 的实际目标角色配置已从各自远程终端读回。端口映射面板的实时规则及 zh-air 的实际角色配置仍待回读，文件配置本身不计作面板或互连验收。
-- 下一步先在 zh-air 本机检查并恢复可用的 UU 终端会话；分别在 lz-mini、en-air、zh-air 自有 UU 界面按设备 ID 核对两条映射，修正 en-air 上目标选择错误的 `17001` 条目，并回读启用状态与端口。随后按 lz-mini、en-air、zh-air 顺序串行完成六条 Agent 任务和六条桌面验收，逐条记录发起/目标身份、唯一标记、request ID、时间、耗时、退出码与目标响应。锁屏或连接断开需本机恢复时，不重复尝试、不重启远端服务。
+- 仓库 `configs/targets.{lz-mini,en-air,zh-air}.json` 表示预期路由端口；lz-mini 与 en-air 的角色配置已从各自远程终端读回。lz-mini 的系统名/用户与 UU 设备显示名存在未解释差异；zh-air 实际角色配置未读回。三台映射面板的实时规则仍待回读，文件配置不计作面板或互连验收。
+- 下一步先由用户核对 UU ID `aeawtpiqmiavo3x6` 对应的 `ComputerName=Sun-PW`、用户 `a1` 是否确为 lz-mini，再在 zh-air 本机检查并恢复可用的 UU 终端会话；分别在三台设备自有 UU 界面按设备 ID 核对两条映射，修正 en-air 上目标选择错误的 `17001` 条目，并回读启用状态与端口。随后按 lz-mini、en-air、zh-air 顺序串行完成六条 Agent 任务和六条桌面验收，逐条记录发起/目标身份、唯一标记、request ID、时间、耗时、退出码与目标响应。锁屏或连接断开需本机恢复时，不重复尝试、不重启远端服务。
