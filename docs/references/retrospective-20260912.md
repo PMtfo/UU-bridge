@@ -298,3 +298,33 @@ writer=Codex；记录日期：2026-09-23（Asia/Shanghai）。本节保留上述
 - 桌面六方向：`0/6`。没有从三台目标逐一发起并完成身份核对及无副作用窗口操作。
 - 仓库 `configs/targets.{lz-mini,en-air,zh-air}.json` 表示预期路由端口；lz-mini 与 en-air 的角色配置已从各自远程终端读回。lz-mini 的系统名/用户与 UU 设备显示名存在未解释差异；zh-air 实际角色配置未读回。三台映射面板的实时规则仍待回读，文件配置不计作面板或互连验收。
 - 下一步先由用户核对 UU ID `aeawtpiqmiavo3x6` 对应的 `ComputerName=Sun-PW`、用户 `a1` 是否确为 lz-mini，再在 zh-air 本机检查并恢复可用的 UU 终端会话；分别在三台设备自有 UU 界面按设备 ID 核对两条映射，修正 en-air 上目标选择错误的 `17001` 条目，并回读启用状态与端口。随后按 lz-mini、en-air、zh-air 顺序串行完成六条 Agent 任务和六条桌面验收，逐条记录发起/目标身份、唯一标记、request ID、时间、耗时、退出码与目标响应。锁屏或连接断开需本机恢复时，不重复尝试、不重启远端服务。
+
+
+## 2026-10-12 续接：三台终端恢复，身份疑点已由用户确认
+
+writer=Codex；记录日期：2026-10-12（Asia/Shanghai）。承接任务「总结对话任务与检查点」（01a0911d-3f38-71d3-8008-5c72fb85e6c8）最新已接受的三机互控方案。
+
+### 结论
+
+最终目标仍为三台远端之间 Agent 六方向与桌面六方向分别验收。当前 Agent **0/6**、桌面 **0/6**；本轮只完成连接与安装前提的实时预检，没有新增端到端通过记录。2026-09-23 的旧身份疑点和 zh-air 终端断开不再作为当前阻塞；旧 ed97e30 的 2/2 PASS 撤回结论继续有效。
+
+### 本轮证据
+
+- GitHub main 在本轮修改前实时回读为 d83ff12ee71e00604e7a15688716a981fa7b6c4e。旧 /tmp 发布克隆已不存在，本轮用独立克隆编辑文档。
+- controller 的 UU CLI 为 1.0.0，应用为 4.42.0 / build 625。设备列表显示三台在线；开始时 controller 无活动桌面连接、无可见终端会话，也未发现 17001/17002/17003 监听。GUI 显示「无法连接至服务器」，但不能据此认定所有远程通道失效。
+- 本轮分别用固定设备记录打开三台已有远程终端，实际在目标 shell 执行 hostname、ComputerName、用户名和监听检查。en-air 与 zh-air 都取得当前提示符和命令输出，zh-air 上次断开已恢复。
+- lz-mini：hostname=macminideMac-mini.local，ComputerName=Sun-PW，user=a1，Python PID 3054 监听 127.0.0.1:7007。本轮用户明确回复「是，就是 lz-mini」，完成物理角色确认。其 17002、17003 检查未见监听。旧终端中显示的 9 月请求和配置输出只作为历史画面，不作为本次新任务回执。
+- en-air：hostname=sunjingjundeMacBook-Air-2.local，ComputerName=sunjingjun的MacBook Air，user=sunjingjun，Python PID 1154 监听 127.0.0.1:7007；客户端路径为 ~/.local/bin/uu-task.py；当前配置 self=en-air，目标 lz-mini/17001、zh-air/17003。组合 lsof 检查只显示 7007，未见互调端口；后续精简 awk 发生 multibyte conversion failure，因此该 awk 输出不能单独当完整监听枚举。
+- zh-air：hostname=sunjingjundeMacBook-Air.local，ComputerName=孙京君的MacBook Air，user=sunjingjun，Python PID 896 监听 127.0.0.1:7007；客户端路径为 ~/.local/bin/uu-task.py；当前配置 self=zh-air，目标 lz-mini/17001、en-air/17002。组合 lsof 检查只显示 7007，未见互调端口。
+- controller 已取得 en-air 与 lz-mini 的实时桌面画面，但这是 controller 出站连接，不能计入三台之间的桌面六方向。zh-air 窗口持续「正在传输画面」，没有可操作画面。
+- en-air 桌面有「Pi Agent 想访问其他 App 的数据」系统弹窗。本轮没有授权该访问，也没有自行关闭；已询问用户是否点击「不允许」。尚无依据证明该弹窗是全部窗口问题的唯一根因。
+- lz-mini 的现有终端执行 open -a UURemote 后，桌面显示自有 UU「本机被控中」窗口。窗口菜单只显示该窗口，尚未获得自有设备列表和端口映射面板；远端桌面搜索键盘输入未取得生效证据，停止相同输入路径。未重复多开应用，未重启 UU 或 bridge，未断开所有远控。
+
+### 直接续接清单
+
+1. 处理 en-air 的待回复弹窗选择，取得各目标自有 UU 的设备列表；保持现有连接，避免断开触发锁屏。zh-air 需恢复可见桌面画面。按方案，单一路径两次无进展或五分钟无交付进展即停止重复操作。
+2. 修改前备份实际配置，集中回读每机两条规则；尤其核对 en-air 17001 的真实目标为 lz-mini，zh-air 使用 17003，不以规则名称证明归属。本轮未修改任何映射配置。
+3. 规则与监听成立后，六条串行执行唯一标记只读身份任务，保存源机/目标、request ID、时间、耗时、退出码、agent_end、实际身份与标记；prompt 超时不自动重发。本轮没有发送新的 Agent prompt，无未知任务副作用待核查。
+4. 三台各自打开另外两台桌面并完成无副作用窗口操作，六条分别记录；controller 的两个桌面画面不抵扣此计数。
+
+暂停点：身份与安装前提预检已完成，下一步是目标自有 UU 面板恢复与映射回读。不能把本节发布视为最终互控交付完成。休眠唤醒和重启后的恢复仍未测。
