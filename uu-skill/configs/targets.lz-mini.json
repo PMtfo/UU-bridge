@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "self": "lz-mini",
+  "self_device_name": "lizhaohui的Mac mini",
+  "targets": {
+    "en-air": {
+      "device_id": "aeawufjjc4azt6ue",
+      "device_name": "sunjingjun的MacBook Air",
+      "host": "127.0.0.1",
+      "port": 17002
+    },
+    "zh-air": {
+      "device_id": "aeawuejj2iaznrk6",
+      "device_name": "孙京君的MacBook Air",
+      "host": "127.0.0.1",
+      "port": 17003
+    }
+  }
+}
