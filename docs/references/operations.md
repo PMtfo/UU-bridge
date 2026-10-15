@@ -55,7 +55,12 @@ python3 uu-task.py --target <alias> --json "只回复 <唯一标记>，不要调
 - 先读当前已安装工具帮助，不混用工具版本的参数名。2026-09-10 成功使用的是 `uuyc-cli term open <device-id>` / `term exit <device-id>`；这里的尖括号必须换成目标 ID。
 - 本机 helper 路径为 /Applications/UURemote.app/Contents/Helpers/uuyc-cli；不同机器先定位实际路径。本轮帮助未提供端口映射子命令，映射需要 UI。
 - 每次输入前确认当前窗口属于目标设备、终端在提示符；打开弹窗/切换窗口后重新读取 UI。不能根据上一张图继续盲打。
-- 短 ASCII 命令用已验证的 typeText，然后单独 Return，并回读结果。粘贴仅在当前输入方式确认可靠时使用；剪贴板串行操作，避免覆盖。不把源码/base64/长 JSON 当文件传输。
+- **修正（2026-10-15，实测）**：AX typeText 向 UU 终端输入会**改写特殊字符**（`sw_vers -productVersion` → `swvers-em**V=`）。**不要用 typeText 发命令**。
+  可靠做法：本机 `printf '%s' "<命令>" | pbcopy`，再在远端窗口 `Cmd+V` + `Return`；
+  长命令一律 base64：`echo <b64> | base64 -d > /tmp/x.sh && bash /tmp/x.sh`。
+- **输出同样读不到**：UU 终端是视频流渲染，AX 树无终端文本，剪贴板只单向同步（本机→远端）。
+  需读回时用「截图 + OCR」（需屏幕录制权限），或改用 HTTP 代理通道让远端主动回报，
+  见 [实战经验](field-experience.md) §四。
 - 早期 cua-driver 的“保存按钮不可操作”仅是当时工具证据。本轮已能完成 GUI 保存并回读成功；优先使用当前 UI 证据及工具 schema，不固化“永远只能手动”。
 - GUI 两次无进展或五分钟无传输进展，停止该路径；需要人工解锁/选择文件时明确告知所在阶段。收到“继续”后检查实际状态，不重开全部窗口。
 
@@ -65,6 +70,10 @@ python3 uu-task.py --target <alias> --json "只回复 <唯一标记>，不要调
 |---|---|---|
 | TCP 连接失败 | UU 目标在线、映射目标/端口/开关、远端监听 | 无监听查服务；有监听查映射。不要先启动模型 |
 | TCP 连上但没有 RPC | 同一时间段 /tmp/pi-bridge.log 的 connection/spawn | 没 connection 查 UU 转发；有 connection 才检查 bridge/pi |
+| **监听正常、每个请求都超时** | `ps eww -p <bridge pid>` 看实际 PATH；`launchctl submit` 探针 | **launchd 启动的 bridge 会因 PATH 被重置而失败**（pi 的 `#!/usr/bin/env node` 找不到 node）。改用用户会话进程 + 保活脚本，见 [实战经验](field-experience.md) §二 |
+| launchctl bootstrap/load 报 `5: Input/output error` | 用最小 plist 复测 | 最小 plist 也失败 = launchd 在该机不可用。放弃 plist，直接用保活脚本 |
+| **两个通道同时卡死、负载飙升** | `uptime`；`ps -eo pid,etime,command \| grep find` | `~/Library` 遍历触发 TCC 阻塞 → 挂死进程持句柄 → 雪崩。`pkill -9 -f 'find /Users/<user>'` 后负载应立即回落；再加全局规则禁止无界扫描，见 [实战经验](field-experience.md) §三 |
+| 任务执行到一半停住、运行记录永停 running | 任务会话最后几条消息；找挂死的 shell 命令 | 同上：多半是 pi 自己发起了无界 find/grep。清理后任务会自己收尾 |
 | spawn 失败或就绪超时 | pi PID/退出码、/tmp/pi-bridge-pi.stderr.log、实际 PATH | 启动错误按报错修；进程仍启动中时核对冷启动与探针时限 |
 | staged probe 失败 | 安装阶段、临时端口归属与 pi stderr | 正式服务尚未切换；一次有界直接 get_state 有助区分 pi 与 bridge |
 | 本机 RPC 正常、跨 UU 失败 | 映射方向、目标设备、连接保留条件 | 修映射，不反复重装 bridge |

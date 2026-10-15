@@ -1,37 +1,64 @@
 ---
 name: uu-bridge-skill
-description: "通过 UU 端口映射调用远端 pi；按日常、诊断、安装、升级选择最小流程。"
-version: 2.1.0-workflow
-author: Hermes Agent / Codex
+description: "调用远端 pi：优先同内网直连，否则走 UU 映射；含 launchd/TCC 陷阱与跨机迁移。"
+version: 2.2.0-workflow
+author: Hermes Agent / Codex / pi
 license: MIT
 platforms: [macos]
 metadata:
   hermes:
-    tags: [remote-agent, rpc, pi, uuyc-cli, cross-mac, uu-bridge, port-forward, multi-target]
+    tags: [remote-agent, rpc, pi, uuyc-cli, cross-mac, uu-bridge, port-forward, multi-target, migration]
     category: devops
 ---
 
 # UU-bridge：按场景执行
 
-流程版本 `2.1.0-workflow`；当前运行包 `2.1.0-multitarget`。两者独立，文档修改不触发远端升级。
+流程版本 `2.2.0-workflow`；当前运行包 `2.1.0-multitarget`。两者独立，文档修改不触发远端升级。
 支持对象是 pi RPC；不能把 Claude Code/Codex CLI 直接代入 pi 命令。
 架构：`uu-task.py → UU TCP 映射 → pi-bridge.py → pi --mode rpc --no-session`。
 pi RPC 使用 stdin/stdout JSONL，不监听 TCP。日常入口只用 `uu-task.py`。
+
+> **实战修正（2026-10-15，2.2.0）**：原版把 UU 端口映射当作唯一通道。
+> 实测两台机器同处一个内网时，**直连比映射更快且免去 GUI 配置**。
+> 另有两类必踩的环境陷阱（launchd 启动失败、`~/Library` 遍历阻塞），
+> 详见 [实战经验](references/field-experience.md)。以下三节已并入本文件。
+
+## 通道选择（先做这一步）
+
+| 通道 | 延迟 | 前提 | 适用 |
+|---|---|---|---|
+| **① 内网直连 RPC** | ~0.9s | 两机同内网互通 | **主力**，默认先试 |
+| ② HTTP 代理（队列轮询） | ~1s | 目标机可访问发起机 HTTP 端口 | 传文件、跑任意 shell；① 不可达时替代 |
+| ③ UU 映射 + `uu-task.py` | 数秒 | UU 面板已配映射 | 跨网段、需要 UU 身份校验 |
+| ④ UU 终端 + OCR | ~10s | UU 终端会话 | **仅救援**：首次部署、①②③ 全不通 |
+
+**判断顺序**：先 `ping <目标 IP>`。通 → 走 ①；不通 → 走 ③。
+不要因为文档默认写映射就跳过可达性实测。
+
+① 的做法：目标机上起一个纯标准库 TCP 转发（`0.0.0.0:17004 → 127.0.0.1:7007`），
+发起机直接 `socket.create_connection(("<目标 IP>", 17004))`，
+同一连接内先 `get_state` 再发 `prompt`，等 `agent_end`。
+
+**风险边界**：① 没有 UU 的身份校验，任何能访问该端口的进程都能驱动远端 pi。
+仅限受信内网；跨网段或不可信网络必须回到 ③。
 
 ## 先选路径，再执行
 
 | 用户需求 | 最小动作 | 完成依据 |
 |---|---|---|
-| 已配置设备执行任务 | 一次 `uu-task.py "任务"` | 退出码、最终回复；业务完成另看任务验证证据 |
-| 检查连接/恢复连接 | 一次 `uu-task.py --check --json`，失败后查对应层 | 本次 UUID 的成功 get_state |
-| 首次安装/新增设备 | 本地 prepare → 交付 → 安装 → 映射 → full 验收 → 重启检查 | 包/commit 校验、staged/live RPC、3 次 smoke、重启检查 |
-| bridge/安装器/plist/运行版本升级 | prepare → 交付安装 → full 验收；生命周期变化再做重启检查 | 本次变更对应的验证通过 |
+| 已配置设备执行任务 | 先 `ping` 目标；通→直连 RPC，不通→`uu-task.py "任务"` | 退出码、最终响应；业务完成另看任务验证证据 |
+| 检查连接/恢复连接 | 直连时一次 `get_state`；映射时 `uu-task.py --check --json` | 本次 request id 的成功 get_state |
+| 首次安装/新增设备 | bootstrap 通道 → 部署 bridge（**用户会话进程**）→ 直连验收 | 通道建立、进程存活、get_state 成功 |
+| bridge/安装器/plist/运行版本升级 | 同首次安装；launchd 报 error 5 就改保活脚本 | 本次变更对应的验证通过 |
 | 只改客户端/验收脚本 | prepare，必要时一次 accept | 本地测试及对应协议行为 |
 | 只改 README/skill | 校对命令、相对链接及源/安装副本字节一致 | 文档 diff 和同步检查 |
 | 多机互调 | 安装对应角色的 `targets.json`，按目标别名运行一次任务 | 目标别名、设备 ID、端口和最终事件匹配 |
+| **整机迁移/换机** | 见 [实战经验 §五、六](references/field-experience.md) | 逐目录对比两机一致、路径残留为 0 |
 
 普通任务已在同一连接内检查 get_state；不额外串联 nc、--check、smoke。
-日常成功后即交付。首次安装/故障诊断才读取 [操作与排障](references/operations.md)；
+日常成功后即交付。首次安装、环境陷阱或故障诊断读 [操作与排障](references/operations.md)；
+**遇到 launchd 失败、目录遍历阻塞、无法读屏，或做跨机迁移时，先读
+[实战经验](references/field-experience.md)**；
 需要历史目标、耗时或部署证据才读取 [现场记录与复盘](references/deployment-records.md)。
 
 ## 四机角色与命名目标
@@ -62,6 +89,104 @@ python3 uu-flow.py accept --target en-air
 指定 `--target` 后不会读取 `UU_HOST`/`UU_PORT`，未知目标不会回退到 7007；不指定目标时
 保留旧的 `UU_HOST`/`UU_PORT` 行为。`--json` 增加 `target`、`target_device_id`、`host`
 和 `port`，用于核对路由，不承担身份认证。
+
+## 部署 bridge：必须用用户会话进程（launchd 会失败）
+
+**这是实测踩过的坑，原版未覆盖。**
+
+### 现象
+
+用 launchd 加载 plist 后：plist 显示已加载、7007 在监听，
+**但每个 RPC 请求都超时**，bridge 日志显示 `spawned ... out=0` 后 `stdout_drain_timeout`，
+而 pi 的 stderr 日志**为空**（最误导人的一点）。
+
+### 根因
+
+```
+env: node: No such file or directory
+```
+
+launchd 启动的进程 **PATH 被重置**为 `/usr/bin:/bin:/usr/sbin:/sbin`，
+plist 里 `EnvironmentVariables.PATH` 声明的路径**未生效**。
+pi 的 shebang 是 `#!/usr/bin/env node`，找不到 node → 静默失败。
+
+### 一行诊断
+
+```bash
+launchctl submit -l com.test.pathprobe -- /bin/bash -c 'echo $PATH > /tmp/pathprobe.txt'
+cat /tmp/pathprobe.txt   # 输出 /usr/bin:/bin:/usr/sbin:/sbin ← plist 里的 PATH 不见了
+```
+
+### 正确做法
+
+用**用户会话进程**启动（`nohup`，父进程为 1 也可以）：
+
+```bash
+cd "$HOME"
+PI_BIN="$HOME/.local/bin/pi" PI_BRIDGE_PORT=7007 \
+  nohup /usr/bin/python3 "$HOME/pi-bridge.py" > /tmp/pi-bridge.log 2>&1 &
+```
+
+配一个保活循环（launchd 不可用时的替代）：
+
+```bash
+while true; do
+  lsof -nP -iTCP:7007 -sTCP:LISTEN >/dev/null 2>&1 || start_bridge
+  sleep 30
+done
+```
+
+### 某些机器 launchctl 完全不可用
+
+实测一台 iMac 连最小 plist 都加载不了：
+
+```
+launchctl bootstrap gui/501 /tmp/test.plist
+→ Bootstrap failed: 5: Input/output error
+```
+
+**判断标准**：最小 plist 也加载不了 = launchd 在该机会话下不可用。
+**直接改用保活脚本，不要再修 plist。**
+
+## 环境陷阱：禁止无界文件系统扫描
+
+macOS TCC 保护：**未被授予「完全磁盘访问」的进程遍历 `~/Library` 会阻塞而非报错**。
+
+实测后果（很严重，容易误判为 bridge 坏了）：
+
+1. pi 执行 `find /Users/<user>` 时**挂死 24 分钟**
+2. 该任务的 pi 会话无法收尾，运行记录永停 `running`
+3. 挂死进程**持有目录句柄**，后续 `ls`/`find` 全部排队
+4. 新 find 继续堆积，**系统负载 1.4 → 8.96**
+5. 两条控制通道（RPC / HTTP 代理）**同时超时**
+
+### 诊断
+
+```bash
+for d in ~/Documents ~/Library ~/.agents ~/.pi; do
+  printf '%-24s ' "$d"
+  perl -e 'alarm 5; exec @ARGV' find "$d" -maxdepth 3 -name '*.json' >/dev/null 2>&1 \
+    && echo OK || echo "HANG(exit=$?)"
+done
+# ~/Library  HANG(exit=142)
+```
+
+### 缓解
+
+不要指望「修好 TCC」。用白名单版 find（只扫安全目录、每目录独立超时），
+并在全局规则里禁止 `find ~` / `find /Users/<user>` / `find ~/Library`。
+
+**清理挂死进程**：
+
+```bash
+pkill -9 -f 'find /Users/<user>'
+sleep 2 && uptime   # 负载立即下降、通道立即恢复 = 确认是 find 雪崩
+```
+
+### 首次访问需预热
+
+新机器上首次访问受保护目录会弹 TCC 授权框而阻塞。
+**迁移后应先手动预热一次**（跑一次 safe-find），避免首个定时任务卡死。
 
 ## 锁定目标与中断续接
 
@@ -124,6 +249,15 @@ README 只链接流程，历史部署记录写入 references，不在多处复�
 清理前盘点本任务拥有的临时进程/产物；保留安装备份、有效包、验收 receipt。
 不关闭维持目标映射的唯一 UU 连接。总历时不能当作本轮耗时或处理性能指标。
 
-变更记录：2026-09-10 / writer=Codex：2.0.2 → 2.1.0-workflow；
-新增场景分流、续接和完成门槛，取消日常重复探针/文档改动全量测试，
-纠正 GUI/CLI 历史绝对结论，历史证据下沉，建立单一编辑源。
+变更记录：
+
+- 2026-09-10 / writer=Codex：2.0.2 → 2.1.0-workflow；
+  新增场景分流、续接和完成门槛，取消日常重复探针/文档改动全量测试，
+  纠正 GUI/CLI 历史绝对结论，历史证据下沉，建立单一编辑源。
+- 2026-10-15 / writer=pi：2.1.0-workflow → **2.2.0-workflow**（本次为实战修正）；
+  新增「通道选择」（同内网直连优先于 UU 映射，实测 0.9s）、
+  「部署 bridge 必须用用户会话进程」（launchd 因 PATH 重置导致 pi 静默失败）、
+  「禁止无界文件系统扫描」（`~/Library` TCC 阻塞会引发雪崩）；
+  修正 operations.md 中「用 typeText 输入」的失效建议；
+  排障表新增 4 条实测症状；新增 [实战经验](references/field-experience.md)
+  记录跨机迁移工程（路径改写范围与易漏点、会话历史迁移、依赖重建）。
