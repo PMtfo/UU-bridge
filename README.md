@@ -3,6 +3,7 @@
 流程入口与分流规则以 [uu-bridge-skill](docs/uu-bridge-skill.md) 为准（流程版本 2.1.0-workflow；运行包为 2.1.0-multitarget）。
 首次安装/排障按需读 [操作参考](docs/references/operations.md)，历史验证和本轮教训见 [现场记录](docs/references/deployment-records.md)。
 最新四机进度、经验复盘与续接清单见 [2026-09-12 阶段复盘](docs/references/retrospective-20260912.md)；其中状态为最后已知记录，非实时在线保证。
+通过 UU 原生终端核验多台 Mac 的服务和仓库状态，见 [跨机只读核验实战](docs/references/cross-mac-readonly-audit.md)。
 先选日常任务、诊断、安装或升级；文档改动仅校对/同步，不重新部署或重复调用模型。
 
 这个目录提供一条纯 CLI 的同步调用链：Mac A 上的 `uu-task.py` 通过网易 UU
