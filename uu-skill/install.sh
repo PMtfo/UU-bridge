@@ -144,6 +144,9 @@ PLIST
   for d in "$HOME/.agents/skills/uu-bridge-skill" "$HOME/.claude/skills/uu-bridge-skill" "$HOME/.codex/skills/uu-bridge-skill"; do
     [ -e "$d" ] && c_ok "$d" || c_info "$d 不存在"
   done
+  for d in "$HOME/.agents/skills/uu-backup-skill" "$HOME/.claude/skills/uu-backup-skill" "$HOME/.codex/skills/uu-backup-skill"; do
+    [ -e "$d" ] && c_ok "$d" || c_info "$d 不存在"
+  done
   echo
   echo "=============================="
 }
@@ -177,10 +180,35 @@ install_skill() {
     c_warn "未找到 references/（skill 仍可用，但缺排障与实战经验文档）"
   fi
 
+  # 安装独立的备份分支应用，避免跟随 parent Skill 的入口而误触发
+  local backup_src="$SELF_DIR/skill/uu-backup-skill"
+  local backup_dest="$dest_root/uu-backup-skill"
+  if [ -f "$backup_src/SKILL.md" ]; then
+    if [ -L "$backup_dest" ]; then
+      local source_real dest_real
+      source_real="$(cd "$backup_src" && pwd)"
+      dest_real="$(cd "$backup_dest" && pwd)"
+      if [ "$source_real" = "$dest_real" ]; then
+        c_ok "uu-backup-skill 已指向当前源码"
+      else
+        c_warn "保留已有 uu-backup-skill 软链：$backup_dest"
+      fi
+    else
+      mkdir -p "$backup_dest"
+      cp -R "$backup_src/." "$backup_dest/"
+      c_ok "uu-backup-skill → $backup_dest"
+    fi
+  else
+    c_warn "未找到 skill/uu-backup-skill/（跳过备份分支应用）"
+  fi
+
   # 建软链（claude / codex）
   for d in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
     mkdir -p "$d"
     ln -sfn "$dest" "$d/uu-bridge-skill" 2>/dev/null && c_ok "  软链 $d/uu-bridge-skill"
+    if [ -e "$backup_dest" ]; then
+      ln -sfn "$backup_dest" "$d/uu-backup-skill" 2>/dev/null && c_ok "  软链 $d/uu-backup-skill"
+    fi
   done
 }
 

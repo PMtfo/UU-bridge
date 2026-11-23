@@ -26,7 +26,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `skill` | 只装 skill（`~/.agents/skills/uu-bridge-skill` + claude/codex 软链） |
+| `skill` | 安装 uu-bridge-skill、uu-backup-skill 及 claude/codex 软链 |
 | `bridge` | 装 bridge 端（`pi-bridge.py` + 启动脚本 + 保活脚本） |
 | `client` | 装 client 端（`uu-task.py` / `uu-flow.py` / `targets.json`） |
 | `all` | 以上全部 |
@@ -94,7 +94,7 @@ Bootstrap failed: 5: Input/output error
 
 ## 装完会得到什么
 
-```
+单独发送“执行uu-backup”才会启动三机备份检查。备份应用由 `uu-skill/skill/uu-backup-skill/` 安装到同级技能目录，含执行流程、机器映射和只读/修复脚本。\n\n```
 <bridge 目录>/
 ├── pi-bridge.py           # bridge 本体
 ├── uu-bridge-start.sh     # 启动脚本（用户会话进程方式）
