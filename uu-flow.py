@@ -19,12 +19,13 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parent
+CONFIG_FILES = tuple(
+    sorted(f"configs/{path.name}" for path in (ROOT / "configs").glob("targets.*.json"))
+)
 RELEASE_FILES = (
     "VERSION", "pi-bridge.py", "com.uu.pi-bridge.plist.in", "install-remote.sh",
     "install-client.sh", "uu-task.py", "uu-flow.py", "configs/README.md",
-    "configs/targets.controller.json", "configs/targets.lz-mini.json",
-    "configs/targets.en-air.json", "configs/targets.zh-air.json",
-)
+) + CONFIG_FILES
 
 
 def sha(data):

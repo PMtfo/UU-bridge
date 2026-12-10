@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -22,7 +23,7 @@ from typing import Optional
 
 HOST = os.environ.get("PI_BRIDGE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PI_BRIDGE_PORT", "7007"))
-PI_BIN = os.environ.get("PI_BIN", "/Users/a1/.pi/npm/bin/pi")
+PI_BIN = os.environ.get("PI_BIN") or shutil.which("pi") or os.path.expanduser("~/.pi/npm/bin/pi")
 PI_CWD = os.environ.get("PI_BRIDGE_CWD", os.getcwd())
 MAX_CONNECTIONS = int(os.environ.get("PI_BRIDGE_MAX_CONNECTIONS", "2"))
 EMPTY_TIMEOUT = float(os.environ.get("PI_BRIDGE_EMPTY_TIMEOUT", "15"))

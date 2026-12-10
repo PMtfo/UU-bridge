@@ -16,11 +16,11 @@ PACKAGE_FILES=(
     uu-task.py
     uu-flow.py
     configs/README.md
-    configs/targets.controller.json
-    configs/targets.lz-mini.json
-    configs/targets.en-air.json
-    configs/targets.zh-air.json
 )
+shopt -s nullglob
+for config in "$SCRIPT_DIR"/configs/targets.*.json; do
+    PACKAGE_FILES+=("configs/$(basename "$config")")
+done
 
 mkdir -p "$(dirname "$OUTPUT")"
 for file in "${PACKAGE_FILES[@]}"; do

@@ -1,10 +1,30 @@
 # UU-bridge：同步可靠版
 
+[![test](https://github.com/PMtfo/UU-bridge/actions/workflows/test.yml/badge.svg)](https://github.com/PMtfo/UU-bridge/actions/workflows/test.yml)
+
+> **非官方项目**：与网易 UU、Apple 官方无关。
+>
+> **安全边界**：bridge 会把远端任务交给目标 Mac 上的 pi 执行，等价于远程命令执行；只应把 loopback 映射给可信设备，不要把端口暴露到公网。
+
 流程入口与分流规则以 [uu-bridge-skill](docs/uu-bridge-skill.md) 为准（流程版本 2.1.0-workflow；运行包为 2.1.0-multitarget）。
 首次安装/排障按需读 [操作参考](docs/references/operations.md)，历史验证和本轮教训见 [现场记录](docs/references/deployment-records.md)。
 最新四机进度、经验复盘与续接清单见 [2026-09-12 阶段复盘](docs/references/retrospective-20260912.md)；其中状态为最后已知记录，非实时在线保证。
 通过 UU 原生终端核验多台 Mac 的服务和仓库状态，见 [跨机只读核验实战](docs/references/cross-mac-readonly-audit.md)。
 先选日常任务、诊断、安装或升级；文档改动仅校对/同步，不重新部署或重复调用模型。
+
+## 快速开始（外部使用者）
+
+前置：两台 macOS（或一台 Mac + UU 端口映射）；网易 UU 客户端与 `uuyc-cli`；Python ≥ 3.9；目标 Mac 上安装 `pi` CLI（`npm i -g @earendil-works/pi-coding-agent`）。
+
+```bash
+git clone https://github.com/PMtfo/UU-bridge.git
+cd UU-bridge
+cp configs/targets.controller.json ~/.config/uu-bridge/targets.json   # 按你的设备 ID/端口改
+python3 uu-flow.py prepare
+python3 uu-task.py --target <role> "只回复 OK"
+```
+
+角色名不是固定的：`configs/targets.<role>.json` 可以按你的机器命名，安装脚本按同名配置安装。
 
 这个目录提供一条纯 CLI 的同步调用链：Mac A 上的 `uu-task.py` 通过网易 UU
 端口映射，把任务交给 Mac B 登录用户的 `pi-bridge.py`，bridge 再为每条
@@ -39,7 +59,7 @@ python3 uu-task.py --target zh-air --check --json
 ## 日常使用
 
 ```bash
-cd ~/Desktop/Hermes/scripts/uu-pi-remote
+cd /path/to/UU-bridge   # 换成你的 clone 目录
 
 # 仅诊断时使用；普通任务内置此检查，不需要先额外执行
 python3 uu-task.py --check
@@ -120,7 +140,7 @@ python3 uu-flow.py accept --full
 若已知目标不支持 UU 文件传输、且有仓库访问权限，可以直接选择已验证 commit 的 Git 交付。
 
 ```bash
-cd ~/Desktop/Hermes/scripts/uu-pi-remote
+cd /path/to/UU-bridge   # 换成你的 clone 目录
 python3 uu-flow.py prepare
 ```
 
@@ -249,7 +269,7 @@ tmux session 的存活作为新的 TCP 健康证据。
 
 ## 仓库结构
 
-共 **31 个受控文件**（`git ls-files` 实测）。
+共 **52 个受控文件**：37 个主文件 + `uu-skill/` 安装包 15 个（`git ls-files` 实测）。
 
 ```text
 .
@@ -262,7 +282,7 @@ tmux session 的存活作为新的 TCP 健康证据。
 │   ├── README.md
 │   └── targets.{controller,lz-mini,en-air,zh-air}.json
 ├── install-client.sh / install-remote.sh   # 客户端 / bridge 端安装
-├── com.uu.pi-bridge.plist(.in)         # launchd 常驻模板与生成结果
+├── com.uu.pi-bridge.plist.in           # launchd 常驻模板（安装器现场渲染）
 ├── build-package.sh                    # 打运行包（2.1.0-multitarget）
 ├── checkpoint-6.sh                     # 分阶段自检
 ├── find-uuyc-cli.sh                    # 定位网易 UU CLI
@@ -273,13 +293,19 @@ tmux session 的存活作为新的 TCP 健康证据。
 ├── requirements.txt / VERSION
 ├── docs/
 │   ├── uu-bridge-skill.md              # Skill 化使用说明
-│   └── references/                     # 3：operations.md、deployment-records.md、
-│                                       #    retrospective-20260912.md
+│   └── references/                     # 5：operations、deployment-records、field-experience、
+│                                       #    retrospective-20260912、cross-mac-readonly-audit
 ├── README.md
-└── .gitignore
+├── .gitignore
+├── .github/workflows/test.yml          # CI：单元测试 + gitleaks
+├── .gitleaks.toml
+├── LICENSE / SECURITY.md / CONTRIBUTING.md
+└── uu-skill/                           # 15：一键安装包（skill + 运行时 + 保活）
 ```
 
-分桶求和：`configs/` 5 + `docs/` 4 + `fixtures/` 1 + 21 个根文件 = 31 ✓
+分桶求和：根文件 24 + `configs/` 5 + `docs/` 6 + `fixtures/` 1 + `.github/` 1 = 37 ✓（`uu-skill/` 另 15）
+
+`checkpoint-6.sh`、`find-uuyc-cli.sh`、`fix-osascript-tcc.sh` 是作者环境的排障脚本，不属于通用安装路径；普通使用者只需 `uu-flow.py prepare`，再按部署形态选择 `install-client.sh` / `install-remote.sh` 或 `uu-skill/install.sh`。
 
 ## 安全边界
 
@@ -287,3 +313,7 @@ tmux session 的存活作为新的 TCP 健康证据。
 - Mac B 需要目标用户处于已登录状态；不承诺无人登录时可用。
 - `device_id` 仅用于路由核对，不是认证凭据。
 - `docs/references/` 中记录的部署与复盘状态是「最后已知记录」，不是实时在线保证；文档改动只做校对与同步，不触发重新部署或重复调用模型。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。安全问题见 [SECURITY.md](SECURITY.md)，贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。

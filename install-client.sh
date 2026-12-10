@@ -17,12 +17,11 @@ die() {
     exit 1
 }
 
-case "$ROLE" in
-    controller|lz-mini|en-air|zh-air) ;;
-    *) die "角色必须是 controller、lz-mini、en-air 或 zh-air" ;;
-esac
+[[ -n "$ROLE" ]] || die "用法: install-client.sh <role> <已解压部署包目录>"
+[[ "$ROLE" =~ ^[A-Za-z0-9._-]+$ ]] || die "角色名只能包含字母、数字、点、下划线、短横线"
 [[ -n "$PACKAGE_DIR" ]] || die "用法: install-client.sh <role> <已解压部署包目录>"
 [[ -d "$PACKAGE_DIR" ]] || die "部署包目录不存在: $PACKAGE_DIR"
+[[ -f "$PACKAGE_DIR/configs/targets.${ROLE}.json" ]] || die "部署包中没有角色配置: configs/targets.${ROLE}.json"
 [[ "$(id -un)" == "$EXPECTED_USER" ]] || die "必须以 $EXPECTED_USER 用户安装，当前是 $(id -un)"
 [[ "$HOME" == "/Users/$EXPECTED_USER" ]] || die "HOME 不是目标用户目录: $HOME"
 [[ -f "$PACKAGE_DIR/manifest.sha256" ]] || die "缺少 manifest.sha256"
