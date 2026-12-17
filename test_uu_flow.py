@@ -14,6 +14,13 @@ spec.loader.exec_module(flow)
 
 
 class WorkflowTests(unittest.TestCase):
+    @unittest.skipUnless((flow.ROOT / "uu-skill").is_dir(), "standalone release staging")
+    def test_installer_ships_current_client(self):
+        for name in ("uu-flow.py", "uu-task.py"):
+            with self.subTest(name=name):
+                self.assertEqual((flow.ROOT / name).read_bytes(),
+                                 (flow.ROOT / "uu-skill" / name).read_bytes())
+
     def test_fingerprint_changes_with_any_input(self):
         self.assertNotEqual(flow.fingerprint({"test.py": b"old"}), flow.fingerprint({"test.py": b"new"}))
 
