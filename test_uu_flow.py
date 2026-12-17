@@ -34,10 +34,19 @@ class WorkflowTests(unittest.TestCase):
             archive.write_bytes(b"original")
             receipt = Path(directory) / "receipt.json"
             flow.save(receipt, {"package": str(archive), "package_sha256": flow.sha(b"original"),
-                                "source_sha256": "source", "status": "success"})
+                                "source_sha256": "source", "version": "1", "status": "success"})
             self.assertIsNotNone(flow.cached_package(receipt, "source"))
             self.assertIsNone(flow.cached_package(receipt, "changed"))
             archive.write_bytes(b"damaged")
+            self.assertIsNone(flow.cached_package(receipt, "source"))
+
+    def test_partial_receipt_is_a_cache_miss(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "test.tar.gz"
+            archive.write_bytes(b"test")
+            receipt = Path(directory) / "receipt.json"
+            flow.save(receipt, {"package": str(archive), "package_sha256": flow.sha(b"test"),
+                                "source_sha256": "source", "status": "success"})
             self.assertIsNone(flow.cached_package(receipt, "source"))
 
     def acceptance(self, side_effect, full=False):

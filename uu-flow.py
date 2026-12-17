@@ -40,7 +40,7 @@ def save(path, data):
 
 
 def inputs(root):
-    names = set(RELEASE_FILES) | {"uu-task.py", "uu-flow.py", "build-package.sh"}
+    names = set(RELEASE_FILES) | {"build-package.sh"}
     names.update(p.relative_to(root).as_posix() for p in root.glob("test*.py"))
     names.update(p.relative_to(root).as_posix() for p in (root / "fixtures").rglob("*.py"))
     return {name: (root / name).read_bytes() for name in sorted(names)}
@@ -58,6 +58,7 @@ def cached_package(path, digest):
         value = json.loads(path.read_text())
         package = Path(value["package"])
         if (value["status"] == "success" and value["source_sha256"] == digest
+                and isinstance(value["version"], str) and value["version"].strip()
                 and sha(package.read_bytes()) == value["package_sha256"]):
             return value
     except (OSError, ValueError, KeyError, TypeError):
@@ -68,7 +69,8 @@ def cached_package(path, digest):
 def verify_package(package, files):
     with tarfile.open(package, "r:gz") as archive:
         expected_names = set(RELEASE_FILES) | {"manifest.sha256"}
-        if set(archive.getnames()) != expected_names or len(archive.getnames()) != len(expected_names):
+        names = archive.getnames()
+        if set(names) != expected_names or len(names) != len(expected_names):
             raise ValueError("unexpected package members")
         for name in RELEASE_FILES:
             member = archive.getmember(name)
